@@ -81,7 +81,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const addToQueue = (tracks: Track[]) => {
     setQueue(tracks);
-    if (tracks.length > 0 && currentIndex === -1) {
+    // Find the index of the current track in the new queue
+    if (currentTrack && tracks.length > 0) {
+      const index = tracks.findIndex(t => t.deezer_id === currentTrack.deezer_id);
+      if (index !== -1) {
+        setCurrentIndex(index);
+      } else if (currentIndex === -1) {
+        setCurrentIndex(0);
+      }
+    } else if (tracks.length > 0 && currentIndex === -1) {
       setCurrentIndex(0);
     }
   };

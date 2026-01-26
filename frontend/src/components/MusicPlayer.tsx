@@ -30,6 +30,9 @@ export default function MusicPlayer({
   const [duration, setDuration] = useState(0);
   const playerRef = useRef<any>(null);
   const apiReadyRef = useRef(false);
+  const playerReadyRef = useRef(false);
+  const isUserActionRef = useRef(false);
+  const lastVideoIdRef = useRef<string | null>(null);
 
   // Load YouTube IFrame API once
   useEffect(() => {
@@ -69,7 +72,7 @@ export default function MusicPlayer({
         width: "0",
         videoId: youtubeVideoId,
         playerVars: {
-          autoplay: isPlaying ? 1 : 0,
+          autoplay: 0,
           controls: 0,
           disablekb: 1,
           enablejsapi: 1,
@@ -77,15 +80,16 @@ export default function MusicPlayer({
           iv_load_policy: 3,
           modestbranding: 1,
           playsinline: 1,
+          origin: window.location.origin,
         },
         events: {
           onReady: (event: any) => {
             console.log("YouTube player ready");
+            playerReadyRef.current = true;
             try {
-              const dur = event.target.getDuration();
-              setDuration(dur);
-              if (isPlaying) {
-                event.target.playVideo();
+              if (typeof event.target.getDuration === 'function') {
+                const dur = event.target.getDuration();
+                setDuration(dur);
               }
             } catch (e) {
               console.error("Error in onReady:", e);
@@ -93,10 +97,21 @@ export default function MusicPlayer({
           },
           onStateChange: (event: any) => {
             try {
+              // If this state change is from our own action, ignore it to prevent loops
+              if (isUserActionRef.current) {
+                isUserActionRef.current = false;
+                return;
+              }
+              
+              // Update state based on player state changes (only if different)
               if (event.data === window.YT.PlayerState.PLAYING) {
-                onPlay();
+                if (!isPlaying) {
+                  onPlay();
+                }
               } else if (event.data === window.YT.PlayerState.PAUSED) {
-                onPause();
+                if (isPlaying) {
+                  onPause();
+                }
               } else if (event.data === window.YT.PlayerState.ENDED) {
                 onNext();
               }
@@ -106,13 +121,20 @@ export default function MusicPlayer({
           },
           onError: (event: any) => {
             console.error("YouTube player error:", event.data);
+            // Error 150: Video cannot be played in embedded players
+            // Error 101: Video owner has not allowed embedding
+            // Error 100: Video not found or private
+            if (event.data === 150 || event.data === 101 || event.data === 100) {
+              alert("This video cannot be played in embedded players. Please try another song.");
+              setIsPlaying(false);
+            }
           },
         },
       });
     } catch (e) {
       console.error("Error initializing YouTube player:", e);
     }
-  }, [youtubeVideoId, isPlaying, onPlay, onPause, onNext]);
+  }, [youtubeVideoId, onPlay, onPause, onNext]);
 
   // Initialize or update player when video ID changes
   useEffect(() => {
@@ -125,20 +147,30 @@ export default function MusicPlayer({
           console.error("Error destroying player:", e);
         }
       }
+      lastVideoIdRef.current = null;
       return;
     }
 
     if (apiReadyRef.current && window.YT && window.YT.Player) {
-      if (playerRef.current) {
+      if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
+        if (lastVideoIdRef.current === youtubeVideoId) {
+          return;
+        }
         // If player exists, load new video
+        playerReadyRef.current = false; // Reset ready state when loading new video
         try {
           playerRef.current.loadVideoById(youtubeVideoId);
+          lastVideoIdRef.current = youtubeVideoId;
           if (isPlaying) {
             setTimeout(() => {
-              if (playerRef.current) {
-                playerRef.current.playVideo();
+              if (playerRef.current && playerReadyRef.current && typeof playerRef.current.playVideo === 'function') {
+                try {
+                  playerRef.current.playVideo();
+                } catch (e) {
+                  console.error("Error playing video:", e);
+                }
               }
-            }, 500);
+            }, 1000);
           }
         } catch (e) {
           console.error("Error loading video:", e);
@@ -147,25 +179,41 @@ export default function MusicPlayer({
         }
       } else {
         // Initialize new player
+        playerReadyRef.current = false;
         initializePlayer();
+        lastVideoIdRef.current = youtubeVideoId;
       }
     } else if (apiReadyRef.current) {
       // API ready but player not initialized, wait a bit and try again
       setTimeout(() => {
         if (window.YT && window.YT.Player) {
+          playerReadyRef.current = false;
           initializePlayer();
+          lastVideoIdRef.current = youtubeVideoId;
         }
       }, 100);
     }
   }, [youtubeVideoId, isPlaying, initializePlayer]);
 
   useEffect(() => {
-    if (playerRef.current && youtubeVideoId) {
+    if (playerRef.current && youtubeVideoId && playerReadyRef.current) {
       try {
-        if (isPlaying) {
-          playerRef.current.playVideo();
-        } else {
-          playerRef.current.pauseVideo();
+        // Check current player state to avoid unnecessary calls
+        if (typeof playerRef.current.getPlayerState === 'function') {
+          const currentState = playerRef.current.getPlayerState();
+          
+          // Only call play/pause if state doesn't match
+          if (isPlaying && currentState !== window.YT.PlayerState.PLAYING && currentState !== window.YT.PlayerState.BUFFERING) {
+            isUserActionRef.current = true; // Mark as programmatic action to prevent state update loop
+            if (typeof playerRef.current.playVideo === 'function') {
+              playerRef.current.playVideo();
+            }
+          } else if (!isPlaying && (currentState === window.YT.PlayerState.PLAYING || currentState === window.YT.PlayerState.BUFFERING)) {
+            isUserActionRef.current = true; // Mark as programmatic action to prevent state update loop
+            if (typeof playerRef.current.pauseVideo === 'function') {
+              playerRef.current.pauseVideo();
+            }
+          }
         }
       } catch (e) {
         console.error("Error controlling playback:", e);
@@ -174,7 +222,7 @@ export default function MusicPlayer({
   }, [isPlaying, youtubeVideoId]);
 
   useEffect(() => {
-    if (playerRef.current) {
+    if (playerRef.current && typeof playerRef.current.setVolume === 'function') {
       try {
         playerRef.current.setVolume(isMuted ? 0 : volume);
       } catch (e) {
@@ -185,7 +233,7 @@ export default function MusicPlayer({
 
   useEffect(() => {
     const interval = setInterval(() => {
-      if (playerRef.current && isPlaying) {
+      if (playerRef.current && isPlaying && typeof playerRef.current.getCurrentTime === 'function') {
         try {
           const time = playerRef.current.getCurrentTime();
           if (time && !isNaN(time)) {
@@ -207,7 +255,7 @@ export default function MusicPlayer({
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (playerRef.current && duration) {
+    if (playerRef.current && duration && typeof playerRef.current.seekTo === 'function') {
       try {
         const rect = e.currentTarget.getBoundingClientRect();
         const x = e.clientX - rect.left;
@@ -269,7 +317,30 @@ export default function MusicPlayer({
                   <SkipBack className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
                 </button>
                 <button
-                  onClick={isPlaying ? onPause : onPlay}
+                  onClick={() => {
+                    isUserActionRef.current = true;
+                    if (isPlaying) {
+                      // Directly pause the player if available
+                      if (playerRef.current && playerReadyRef.current && typeof playerRef.current.pauseVideo === 'function') {
+                        try {
+                          playerRef.current.pauseVideo();
+                        } catch (e) {
+                          console.error("Error pausing video:", e);
+                        }
+                      }
+                      onPause();
+                    } else {
+                      // Directly play the player if available
+                      if (playerRef.current && playerReadyRef.current && typeof playerRef.current.playVideo === 'function') {
+                        try {
+                          playerRef.current.playVideo();
+                        } catch (e) {
+                          console.error("Error playing video:", e);
+                        }
+                      }
+                      onPlay();
+                    }
+                  }}
                   className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white flex items-center justify-center hover:scale-105 transition-transform"
                   aria-label={isPlaying ? "Pause" : "Play"}
                 >
