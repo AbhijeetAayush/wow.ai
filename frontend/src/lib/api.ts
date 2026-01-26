@@ -27,6 +27,24 @@ export interface ApiError {
   status_code: number;
 }
 
+export interface Track {
+  track_name: string;
+  artist_name: string;
+  album_art_url: string;
+  deezer_id: string;
+  duration_ms: number;
+  bpm?: number;
+  album_name?: string;
+  album_id?: string;
+  artist_id?: string;
+}
+
+export interface SearchResponse {
+  tracks: Track[];
+  query: string;
+  count: number;
+}
+
 async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -84,6 +102,13 @@ export const api = {
   async oauthCallback(token: string): Promise<AuthResponse> {
     const encoded = encodeURIComponent(token);
     return apiRequest<AuthResponse>(`/auth/oauth/callback?token=${encoded}`, {
+      method: 'GET',
+    });
+  },
+
+  async searchTracks(query: string, limit: number = 20): Promise<SearchResponse> {
+    const encoded = encodeURIComponent(query);
+    return apiRequest<SearchResponse>(`/api/search?q=${encoded}&limit=${limit}`, {
       method: 'GET',
     });
   },
