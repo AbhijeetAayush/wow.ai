@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, User, Settings } from "lucide-react";
 import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
 import Link from "next/link";
+import Navbar from "@/components/Navbar";
 
 interface UserData {
   email: string;
@@ -20,6 +21,7 @@ export default function Dashboard() {
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
   const [topTracks, setTopTracks] = useState<Track[]>([]);
   const [recommended, setRecommended] = useState<Track[]>([]);
+  const [preferences, setPreferences] = useState<{ languages?: string[]; artists?: string[] } | null>(null);
   const [loadingSections, setLoadingSections] = useState({
     recent: true,
     top: true,
@@ -44,10 +46,10 @@ export default function Dashboard() {
         // Check if onboarding is complete
         try {
           const profile = await api.getUserProfile();
-          const preferences = profile.profile?.preferences || {};
-          const onboardingComplete = preferences.onboarding_complete;
+          const userPreferences = profile.profile?.preferences || {};
+          const onboardingComplete = userPreferences.onboarding_complete;
 
-          console.log("Profile loaded:", { profile, preferences, onboardingComplete });
+          console.log("Profile loaded:", { profile, preferences: userPreferences, onboardingComplete });
 
           if (!onboardingComplete) {
             console.log("Onboarding not complete, redirecting to /onboarding");
@@ -55,25 +57,54 @@ export default function Dashboard() {
             return;
           }
 
+          // Store preferences for use in UI
+          setPreferences(userPreferences);
+
           // Load personalized content
-          const languages = preferences.languages || [];
-          const artists = preferences.artists || [];
+          const languages = userPreferences.languages || [];
+          const artists = userPreferences.artists || [];
 
           console.log("Loading personalized content for:", { languages, artists });
 
           if (languages.length > 0 || artists.length > 0) {
             try {
-              const personalizedData = await api.getPersonalizedTracks(languages, artists, 50);
+              // Get more tracks to have good distribution
+              const personalizedData = await api.getPersonalizedTracks(languages, artists, 60);
               const tracks = personalizedData.tracks || [];
               
-              console.log("Loaded personalized tracks:", tracks.length);
+              console.log("Loaded personalized tracks:", tracks.length, "from artists:", artists);
               
               if (tracks.length > 0) {
-                // Split tracks into sections
-                const sectionSize = Math.ceil(tracks.length / 3);
-                setTopTracks(tracks.slice(0, sectionSize));
-                setRecommended(tracks.slice(sectionSize, sectionSize * 2));
-                setRecentTracks(tracks.slice(sectionSize * 2));
+                // Prioritize tracks from selected artists for Top Tracks
+                const artistTracks = tracks.filter(track => 
+                  artists.some(artist => 
+                    track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
+                    artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
+                  )
+                );
+                
+                const otherTracks = tracks.filter(track => 
+                  !artists.some(artist => 
+                    track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
+                    artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
+                  )
+                );
+                
+                // Top Tracks: All tracks from selected artists (or first 20 if many)
+                setTopTracks(artistTracks.slice(0, 20));
+                
+                // Recommended: Mix of artist tracks and language tracks
+                const recommendedMix = [
+                  ...artistTracks.slice(20, 30),
+                  ...otherTracks.slice(0, 10)
+                ];
+                setRecommended(recommendedMix);
+                
+                // Recently Played: Remaining tracks
+                setRecentTracks([
+                  ...artistTracks.slice(30),
+                  ...otherTracks.slice(10)
+                ]);
               } else {
                 console.log("No tracks returned from personalized endpoint");
               }
@@ -128,25 +159,58 @@ export default function Dashboard() {
       }}
     >
       <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
-      <div className="absolute inset-0 animate-pulse bg-gradient-to-r from-transparent via-white/5 to-transparent" style={{ animation: "shimmer 2s infinite" }} />
+      <div 
+        className="absolute inset-0"
+        style={{ 
+          background: "linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent)",
+          animation: "shimmer 2s infinite",
+        }}
+      />
     </motion.div>
   );
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
-        <div className="flex items-center justify-center min-h-screen">
-          <div className="text-center">
-            <div className="w-16 h-16 border-4 border-white/20 border-t-white rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-white/60">Loading your dashboard...</p>
+        <div className="relative z-10 px-4 sm:px-6 md:px-8 lg:px-12 py-6 sm:py-8">
+          <div className="max-w-7xl mx-auto">
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-8"
+            >
+              <div className="h-16 bg-white/5 rounded-2xl mb-6" style={{
+                backdropFilter: "blur(20px)",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+              }} />
+            </motion.div>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-8">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <LoadingCard key={i} />
+              ))}
+            </div>
           </div>
         </div>
+        <style jsx>{`
+          @keyframes shimmer {
+            0% {
+              transform: translateX(-100%);
+            }
+            100% {
+              transform: translateX(100%);
+            }
+          }
+        `}</style>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
+      {/* Navbar */}
+      <Navbar />
+
       {/* Premium animated gradient overlay */}
       <motion.div
         animate={{
@@ -165,7 +229,7 @@ export default function Dashboard() {
       />
 
       {/* Main Content */}
-      <div className="relative z-10 px-4 sm:px-6 md:px-8 lg:px-12 py-6 sm:py-8">
+      <div className="relative z-10 px-4 sm:px-6 md:px-8 lg:px-12 pt-24 sm:pt-28 pb-6 sm:pb-8">
         <div className="max-w-7xl mx-auto">
           {/* Premium Header */}
           <motion.div
@@ -324,7 +388,7 @@ export default function Dashboard() {
             </div>
           </motion.div>
 
-          {/* Top Tracks Section */}
+          {/* Top Tracks Section - From Selected Artists */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -334,6 +398,9 @@ export default function Dashboard() {
             <div className="flex items-center gap-3 mb-6">
               <TrendingUp className="w-5 h-5 text-white/80" />
               <h2 className="text-2xl sm:text-3xl font-light text-white">Top Tracks</h2>
+              {preferences?.artists && preferences.artists.length > 0 && (
+                <span className="text-sm text-white/60">from your artists</span>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {loadingSections.top
@@ -393,6 +460,9 @@ export default function Dashboard() {
             <div className="flex items-center gap-3 mb-6">
               <Heart className="w-5 h-5 text-white/80" />
               <h2 className="text-2xl sm:text-3xl font-light text-white">Recommended For You</h2>
+              {user && preferences?.languages && preferences.languages.length > 0 && (
+                <span className="text-sm text-white/60">based on your preferences</span>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {loadingSections.recommended
