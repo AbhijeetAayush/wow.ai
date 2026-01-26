@@ -2,11 +2,14 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Search, Music } from "lucide-react";
+import { Search, Music, Play } from "lucide-react";
 import { api, Track } from "@/lib/api";
 import Navbar from "@/components/Navbar";
+import MusicPlayer from "@/components/MusicPlayer";
+import { usePlayer } from "@/contexts/PlayerContext";
 
 export default function SearchPage() {
+  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, addToQueue } = usePlayer();
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -115,6 +118,10 @@ export default function SearchPage() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       className="group cursor-pointer"
+                      onClick={() => {
+                        addToQueue(tracks);
+                        playTrack(track);
+                      }}
                     >
                       <div className="relative aspect-square mb-3 rounded-lg overflow-hidden bg-[#1a1a1a]">
                         {track.album_art_url ? (
@@ -128,7 +135,15 @@ export default function SearchPage() {
                             <Music className="w-12 h-12 text-[#666666]" />
                           </div>
                         )}
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300" />
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
+                          <motion.button
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                            className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Play className="w-6 h-6 text-black ml-1" fill="black" />
+                          </motion.button>
+                        </div>
                       </div>
                       <h3 className="text-white font-semibold text-sm sm:text-base truncate mb-1 group-hover:text-white/80 transition-colors">
                         {track.track_name}
@@ -168,6 +183,16 @@ export default function SearchPage() {
         )}
         </div>
       </div>
+      
+      <MusicPlayer
+        currentTrack={currentTrack}
+        isPlaying={isPlaying}
+        onPlay={resumeTrack}
+        onPause={pauseTrack}
+        onNext={nextTrack}
+        onPrevious={previousTrack}
+        youtubeVideoId={youtubeVideoId}
+      />
     </div>
   );
 }

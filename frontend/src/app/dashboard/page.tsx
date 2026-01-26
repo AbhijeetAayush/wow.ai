@@ -7,6 +7,8 @@ import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, User, Settings }
 import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import MusicPlayer from "@/components/MusicPlayer";
+import { usePlayer } from "@/contexts/PlayerContext";
 
 interface UserData {
   email: string;
@@ -16,6 +18,7 @@ interface UserData {
 
 export default function Dashboard() {
   const router = useRouter();
+  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack } = usePlayer();
   const [user, setUser] = useState<UserData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
@@ -341,6 +344,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
+                      onClick={() => playTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -358,6 +362,10 @@ export default function Dashboard() {
                           <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTrack(track);
+                            }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <Play className="w-6 h-6 text-black ml-1" fill="black" />
@@ -414,6 +422,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
+                      onClick={() => playTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -431,6 +440,10 @@ export default function Dashboard() {
                           <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTrack(track);
+                            }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <Play className="w-6 h-6 text-black ml-1" fill="black" />
@@ -476,6 +489,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
+                      onClick={() => playTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -493,6 +507,10 @@ export default function Dashboard() {
                           <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playTrack(track);
+                            }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <Play className="w-6 h-6 text-black ml-1" fill="black" />
@@ -544,6 +562,16 @@ export default function Dashboard() {
           }
         }
       `}</style>
+      
+      <MusicPlayer
+        currentTrack={currentTrack}
+        isPlaying={isPlaying}
+        onPlay={resumeTrack}
+        onPause={pauseTrack}
+        onNext={nextTrack}
+        onPrevious={previousTrack}
+        youtubeVideoId={youtubeVideoId}
+      />
     </div>
   );
 }
