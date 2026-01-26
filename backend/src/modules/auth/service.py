@@ -4,11 +4,10 @@ Uses Strategy pattern for different authentication methods.
 """
 
 from typing import Dict, Any, Optional
-from core.security import get_security_service
-from core.cache import get_cache
+from core.database import get_database
 from core.exceptions import AuthenticationError, ValidationError
 from modules.auth.repository import UserRepository
-from core.validators import SignUpRequest, LoginRequest
+from core.validators import SignUpRequest, LoginRequest, OAuthStartRequest, OAuthCallbackRequest
 
 
 class AuthService:
@@ -18,10 +17,31 @@ class AuthService:
     """
     def __init__(self):
         self.user_repo = UserRepository()
-        self.security = get_security_service()
-        self.cache = get_cache()
-        self.token_cache_ttl = 3600
+        self.db = get_database().client
     
+    def _extract_session(self, auth_response: Any) -> Dict[str, Any]:
+        session = getattr(auth_response, "session", None)
+        if session is None:
+            return {}
+        if hasattr(session, "model_dump"):
+            return session.model_dump()
+        if hasattr(session, "dict"):
+            return session.dict()
+        if isinstance(session, dict):
+            return session
+        return {
+            "access_token": getattr(session, "access_token", None),
+            "refresh_token": getattr(session, "refresh_token", None),
+            "expires_in": getattr(session, "expires_in", None),
+            "token_type": getattr(session, "token_type", "bearer"),
+        }
+
+    def _ensure_user_record(self, user_id: str, email: str, name: str) -> Dict[str, Any]:
+        existing_user = self.user_repo.get_by_email(email)
+        if existing_user:
+            return existing_user
+        return self.user_repo.create_user_with_id(user_id=user_id, email=email, name=name)
+
     def signup(self, request: SignUpRequest) -> Dict[str, Any]:
         """
         Handles user registration.
@@ -30,25 +50,38 @@ class AuthService:
         existing_user = self.user_repo.get_by_email(request.email)
         if existing_user:
             raise ValidationError("User with this email already exists")
-        
-        hashed_password = self.security.hash_password(request.password)
-        user = self.user_repo.create_user(
-            email=request.email,
-            name=request.name,
-            hashed_password=hashed_password
-        )
-        
-        access_token = self.security.create_access_token(
-            user_id=str(user["id"]),
-            email=user["email"]
-        )
-        
+
+        auth_response = self.db.auth.sign_up({
+            "email": request.email,
+            "password": request.password,
+        })
+
+        if getattr(auth_response, "user", None) is None:
+            raise AuthenticationError("Failed to create user")
+
+        if getattr(auth_response, "session", None) is None:
+            auth_response = self.db.auth.sign_in_with_password({
+                "email": request.email,
+                "password": request.password,
+            })
+
+        session_data = self._extract_session(auth_response)
+        access_token = session_data.get("access_token")
+        if not access_token:
+            raise AuthenticationError("Failed to create session")
+
+        user = auth_response.user
+        name = request.name or (user.email.split("@")[0] if user and user.email else "User")
+        user_record = self._ensure_user_record(user.id, user.email, name)
+
         return {
             "access_token": access_token,
-            "token_type": "bearer",
-            "user_id": str(user["id"]),
-            "email": user["email"],
-            "name": user["name"]
+            "refresh_token": session_data.get("refresh_token"),
+            "expires_in": session_data.get("expires_in"),
+            "token_type": session_data.get("token_type", "bearer"),
+            "user_id": str(user_record["id"]),
+            "email": user_record["email"],
+            "name": user_record.get("name"),
         }
     
     def login(self, request: LoginRequest) -> Dict[str, Any]:
@@ -56,53 +89,94 @@ class AuthService:
         Handles user authentication with token caching.
         Validates credentials and returns access token.
         """
-        user = self.user_repo.get_by_email(request.email)
-        if not user:
+        auth_response = self.db.auth.sign_in_with_password({
+            "email": request.email,
+            "password": request.password,
+        })
+
+        if getattr(auth_response, "user", None) is None or getattr(auth_response, "session", None) is None:
             raise AuthenticationError("Invalid email or password")
-        
-        if not self.security.verify_password(request.password, user["password_hash"]):
+
+        session_data = self._extract_session(auth_response)
+        access_token = session_data.get("access_token")
+        if not access_token:
             raise AuthenticationError("Invalid email or password")
-        
-        user_id = str(user["id"])
-        token_cache_key = f"token:user:{user_id}"
-        
-        cached_token = self.cache.get(token_cache_key)
-        if cached_token:
-            return cached_token
-        
-        access_token = self.security.create_access_token(
-            user_id=user_id,
-            email=user["email"]
-        )
-        
-        result = {
+
+        user = auth_response.user
+        name = user.user_metadata.get("full_name") if user and getattr(user, "user_metadata", None) else user.email.split("@")[0]
+        user_record = self._ensure_user_record(user.id, user.email, name)
+
+        return {
             "access_token": access_token,
-            "token_type": "bearer",
-            "user_id": user_id,
-            "email": user["email"],
-            "name": user["name"]
+            "refresh_token": session_data.get("refresh_token"),
+            "expires_in": session_data.get("expires_in"),
+            "token_type": session_data.get("token_type", "bearer"),
+            "user_id": str(user_record["id"]),
+            "email": user_record["email"],
+            "name": user_record.get("name"),
         }
-        
-        self.cache.set(token_cache_key, result, self.token_cache_ttl)
-        return result
     
     def verify_token(self, token: str) -> Dict[str, Any]:
         """
         Verifies and decodes JWT token with caching.
         Returns token payload if valid.
         """
-        token_cache_key = f"token:verify:{token[:20]}"
-        cached_payload = self.cache.get(token_cache_key)
-        if cached_payload:
-            return cached_payload
-        
-        payload = self.security.verify_token(token)
-        self.cache.set(token_cache_key, payload, 300)
-        return payload
+        try:
+            user_response = self.db.auth.get_user(token)
+        except Exception:
+            raise AuthenticationError("Invalid or expired token")
+
+        user = getattr(user_response, "user", None)
+        if user is None:
+            raise AuthenticationError("Invalid or expired token")
+
+        return {
+            "user_id": user.id,
+            "email": user.email,
+        }
     
-    def invalidate_user_tokens(self, user_id: str):
+    def oauth_start(self, request: OAuthStartRequest) -> Dict[str, Any]:
         """
-        Invalidates all cached tokens for a user.
-        Useful for logout or security events.
+        Generates OAuth URL for provider.
+        Uses Supabase OAuth flow.
         """
-        self.cache.delete_pattern(f"token:user:{user_id}*")
+        options = {}
+        if request.redirect_url:
+            options["redirect_to"] = request.redirect_url
+
+        response = self.db.auth.sign_in_with_oauth({
+            "provider": request.provider,
+            "options": options,
+        })
+
+        return {"auth_url": response.url}
+
+    def oauth_callback(self, request: OAuthCallbackRequest) -> Dict[str, Any]:
+        """
+        Handles OAuth callback using Supabase access token.
+        Ensures user record exists and returns user info.
+        """
+        try:
+            user_response = self.db.auth.get_user(request.token)
+        except Exception as e:
+            raise AuthenticationError(f"Failed to verify token: {e}")
+
+        user = getattr(user_response, "user", None)
+        if user is None:
+            raise AuthenticationError("Invalid or expired token")
+
+        name = None
+        if getattr(user, "user_metadata", None):
+            name = user.user_metadata.get("full_name") or user.user_metadata.get("name")
+        if not name and user.email:
+            name = user.email.split("@")[0]
+
+        user_record = self._ensure_user_record(user.id, user.email, name or "User")
+
+        return {
+            "access_token": request.token,
+            "token_type": "bearer",
+            "user_id": str(user_record["id"]),
+            "email": user_record["email"],
+            "name": user_record.get("name"),
+        }

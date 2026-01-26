@@ -63,8 +63,7 @@ class UserRepository(BaseRepository):
         user_data = {
             "email": email,
             "name": name,
-            "password_hash": hashed_password,
-            "created_at": "now()"
+            "password_hash": hashed_password or ""
         }
         user = self.create(user_data)
         
@@ -74,6 +73,27 @@ class UserRepository(BaseRepository):
             self.cache.set(email_key, user, self.cache_ttl)
             self.cache.set(id_key, user, self.cache_ttl)
         
+        return user
+
+    def create_user_with_id(self, user_id: str, email: str, name: str) -> Dict[str, Any]:
+        """
+        Creates a new user record with a provided ID.
+        Used to align with Supabase auth user IDs.
+        """
+        user_data = {
+            "id": user_id,
+            "email": email,
+            "name": name,
+            "password_hash": ""
+        }
+
+        user = self.create(user_data)
+        if user:
+            email_key = self._get_cache_key("email", email)
+            id_key = self._get_cache_key("id", str(user["id"]))
+            self.cache.set(email_key, user, self.cache_ttl)
+            self.cache.set(id_key, user, self.cache_ttl)
+
         return user
     
     def update_password(self, user_id: str, new_password_hash: str) -> Dict[str, Any]:

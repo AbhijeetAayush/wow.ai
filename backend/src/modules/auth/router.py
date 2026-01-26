@@ -5,7 +5,8 @@ Defines HTTP endpoints for authentication operations.
 
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from core.validators import SignUpRequest, LoginRequest, TokenResponse
+from fastapi import Query
+from core.validators import SignUpRequest, LoginRequest, TokenResponse, OAuthStartRequest, OAuthCallbackRequest
 from core.exceptions import AuthenticationError, ValidationError
 from modules.auth.service import AuthService
 from utils.response import success_response, error_response
@@ -26,8 +27,8 @@ async def signup(request: SignUpRequest):
         return success_response(data=result, status_code=201)
     except ValidationError as e:
         return error_response(str(e), status_code=400)
-    except Exception:
-        return error_response("Registration failed", status_code=500)
+    except Exception as e:
+        return error_response(f"Registration failed: {e}", status_code=500)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -57,3 +58,47 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
         return success_response(data=payload)
     except AuthenticationError as e:
         return error_response(str(e), status_code=401)
+
+
+@router.post("/oauth")
+async def oauth_start(request: OAuthStartRequest):
+    """
+    OAuth start endpoint.
+    Returns provider redirect URL.
+    """
+    try:
+        result = auth_service.oauth_start(request)
+        return success_response(data=result)
+    except ValidationError as e:
+        return error_response(str(e), status_code=400)
+    except Exception:
+        return error_response("OAuth start failed", status_code=500)
+
+
+@router.get("/oauth/callback", response_model=TokenResponse)
+async def oauth_callback(token: str = Query(..., min_length=1)):
+    """
+    OAuth callback endpoint.
+    Validates access token and returns user info.
+    """
+    try:
+        result = auth_service.oauth_callback(OAuthCallbackRequest(token=token))
+        return success_response(data=result)
+    except ValidationError as e:
+        return error_response(str(e), status_code=400)
+    except Exception as e:
+        return error_response(f"OAuth callback failed: {e}", status_code=500)
+
+
+@router.post("/oauth/callback", response_model=TokenResponse)
+async def oauth_callback_post(request: OAuthCallbackRequest):
+    """
+    OAuth callback endpoint (POST).
+    """
+    try:
+        result = auth_service.oauth_callback(request)
+        return success_response(data=result)
+    except ValidationError as e:
+        return error_response(str(e), status_code=400)
+    except Exception as e:
+        return error_response(f"OAuth callback failed: {e}", status_code=500)
