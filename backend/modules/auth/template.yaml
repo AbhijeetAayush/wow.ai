@@ -16,6 +16,16 @@ Parameters:
   AllowedOrigin:
     Type: String
     Description: Allowed CORS origin
+  UpstashRedisUrl:
+    Type: String
+    Description: Upstash Redis REST URL
+  UpstashRedisToken:
+    Type: String
+    Description: Upstash Redis REST token
+    NoEcho: true
+  CacheTtl:
+    Type: String
+    Description: Default cache TTL in seconds
 
 Resources:
   AuthApiFunction:
@@ -31,6 +41,9 @@ Resources:
           SUPABASE_URL: !Ref SupabaseUrl
           SUPABASE_KEY: !Ref SupabaseKey
           ALLOWED_ORIGIN: !Ref AllowedOrigin
+          UPSTASH_REDIS_REST_URL: !Ref UpstashRedisUrl
+          UPSTASH_REDIS_REST_TOKEN: !Ref UpstashRedisToken
+          CACHE_TTL: !Ref CacheTtl
       Events:
         SignUpEvent:
           Type: Api

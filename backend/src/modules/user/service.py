@@ -1,48 +1,63 @@
 """
-User service implementing user management business logic.
+User service implementing user management business logic with caching.
 Handles user profile operations and data validation.
 """
 
 from typing import Dict, Any, Optional
 from modules.user.repository import UserProfileRepository
 from modules.auth.repository import UserRepository
+from core.cache import get_cache
 from core.exceptions import NotFoundError
 
 
 class UserService:
     """
-    Service class for user management operations.
+    Service class for user management operations with caching.
     Coordinates between repositories and business logic.
     """
     def __init__(self):
         self.user_repo = UserRepository()
         self.profile_repo = UserProfileRepository()
+        self.cache = get_cache()
     
     def get_user_profile(self, user_id: str) -> Dict[str, Any]:
         """
-        Retrieves complete user profile information.
+        Retrieves complete user profile information with caching.
         Combines user account and profile data.
         """
+        cache_key = f"user:profile:complete:{user_id}"
+        cached_profile = self.cache.get(cache_key)
+        if cached_profile:
+            return cached_profile
+        
         user = self.user_repo.get_by_id(user_id)
         if not user:
             raise NotFoundError("User not found")
         
         profile = self.profile_repo.get_by_user_id(user_id)
         
-        return {
+        result = {
             "id": user["id"],
             "email": user["email"],
             "name": user["name"],
             "profile": profile or {}
         }
+        
+        self.cache.set(cache_key, result, 1800)
+        return result
     
     def update_profile(self, user_id: str, profile_data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Updates user profile information.
+        Updates user profile information and invalidates cache.
         Creates profile if it doesn't exist.
         """
         user = self.user_repo.get_by_id(user_id)
         if not user:
             raise NotFoundError("User not found")
         
-        return self.profile_repo.update_profile(user_id, profile_data)
+        updated_profile = self.profile_repo.update_profile(user_id, profile_data)
+        
+        cache_key = f"user:profile:complete:{user_id}"
+        self.cache.delete(cache_key)
+        
+        return updated_profile

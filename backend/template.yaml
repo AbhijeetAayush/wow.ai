@@ -14,6 +14,17 @@ Parameters:
     Type: String
     Description: Allowed CORS origin
     Default: "*"
+  UpstashRedisUrl:
+    Type: String
+    Description: Upstash Redis REST URL
+  UpstashRedisToken:
+    Type: String
+    Description: Upstash Redis REST token
+    NoEcho: true
+  CacheTtl:
+    Type: String
+    Description: Default cache TTL in seconds
+    Default: "3600"
 
 Globals:
   Function:
@@ -25,6 +36,9 @@ Globals:
         SUPABASE_URL: !Ref SupabaseUrl
         SUPABASE_KEY: !Ref SupabaseKey
         ALLOWED_ORIGIN: !Ref AllowedOrigin
+        UPSTASH_REDIS_REST_URL: ${UpstashRedisUrl}
+        UPSTASH_REDIS_REST_TOKEN: ${UpstashRedisToken}
+        CACHE_TTL: ${CacheTtl}
 
 Resources:
   WowApi:
@@ -46,6 +60,9 @@ Resources:
         SupabaseUrl: !Ref SupabaseUrl
         SupabaseKey: !Ref SupabaseKey
         AllowedOrigin: !Ref AllowedOrigin
+        UpstashRedisUrl: !Ref UpstashRedisUrl
+        UpstashRedisToken: !Ref UpstashRedisToken
+        CacheTtl: !Ref CacheTtl
 
   UserModuleResources:
     Type: AWS::Serverless::Application
@@ -56,6 +73,9 @@ Resources:
         SupabaseUrl: !Ref SupabaseUrl
         SupabaseKey: !Ref SupabaseKey
         AllowedOrigin: !Ref AllowedOrigin
+        UpstashRedisUrl: !Ref UpstashRedisUrl
+        UpstashRedisToken: !Ref UpstashRedisToken
+        CacheTtl: !Ref CacheTtl
 
 Outputs:
   WowApi:
