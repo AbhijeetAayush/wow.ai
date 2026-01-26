@@ -33,6 +33,14 @@ Parameters:
     Type: String
     Description: JWT token expiration in seconds
     Default: "3600"
+  LastFmApiKey:
+    Type: String
+    Description: Last.fm API key (optional, for artist details)
+    Default: ""
+  YoutubeApiKey:
+    Type: String
+    Description: YouTube API key (optional, for audio playback)
+    Default: ""
 
 Globals:
   Function:
@@ -49,6 +57,8 @@ Globals:
         CACHE_TTL: !Ref CacheTtl
         JWT_SECRET: !Ref JwtSecret
         JWT_EXPIRATION: !Ref JwtExpiration
+        LASTFM_API_KEY: !Ref LastFmApiKey
+        YOUTUBE_API_KEY: !Ref YoutubeApiKey
 
 Resources:
   WowApi:

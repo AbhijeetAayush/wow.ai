@@ -32,6 +32,8 @@ class Config:
         self.redis_url = os.getenv('UPSTASH_REDIS_REST_URL', '')
         self.redis_token = os.getenv('UPSTASH_REDIS_REST_TOKEN', '')
         self.cache_ttl = int(os.getenv('CACHE_TTL', '3600'))
+        self.lastfm_api_key = os.getenv('LASTFM_API_KEY', '')
+        self.youtube_api_key = os.getenv('YOUTUBE_API_KEY', '')
     
     def validate(self) -> bool:
         """
