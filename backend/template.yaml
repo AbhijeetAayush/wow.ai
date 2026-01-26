@@ -1,6 +1,19 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: WOW Music App Backend API
+Description: WOW Music App Backend API - Global Template
+
+Parameters:
+  SupabaseUrl:
+    Type: String
+    Description: Supabase project URL
+  SupabaseKey:
+    Type: String
+    Description: Supabase anon key
+    NoEcho: true
+  AllowedOrigin:
+    Type: String
+    Description: Allowed CORS origin
+    Default: "*"
 
 Globals:
   Function:
@@ -9,25 +22,44 @@ Globals:
     Runtime: python3.11
     Environment:
       Variables:
-        SUPABASE_URL: ${SupabaseUrl}
-        SUPABASE_KEY: ${SupabaseKey}
+        SUPABASE_URL: !Ref SupabaseUrl
+        SUPABASE_KEY: !Ref SupabaseKey
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
 
 Resources:
-  WowApiFunction:
-    Type: AWS::Serverless::Function
+  WowApi:
+    Type: AWS::Serverless::Api
     Properties:
-      CodeUri: src/
-      Handler: app.handler
-      Events:
-        ApiEvent:
-          Type: Api
-          Properties:
-            Path: /{proxy+}
-            Method: ANY
-      Policies:
-        - AWSLambdaBasicExecutionRole
+      StageName: Prod
+      Cors:
+        AllowMethods: "'*'"
+        AllowHeaders: "'*'"
+        AllowOrigin: !Ref AllowedOrigin
+        MaxAge: "'600'"
+
+  AuthModuleResources:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: ./modules/auth/template.yaml
+      Parameters:
+        ApiId: !GetAtt WowApi.ApiId
+        SupabaseUrl: !Ref SupabaseUrl
+        SupabaseKey: !Ref SupabaseKey
+        AllowedOrigin: !Ref AllowedOrigin
+
+  UserModuleResources:
+    Type: AWS::Serverless::Application
+    Properties:
+      Location: ./modules/user/template.yaml
+      Parameters:
+        ApiId: !GetAtt WowApi.ApiId
+        SupabaseUrl: !Ref SupabaseUrl
+        SupabaseKey: !Ref SupabaseKey
+        AllowedOrigin: !Ref AllowedOrigin
 
 Outputs:
   WowApi:
-    Description: "API Gateway endpoint URL for Prod stage"
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${WowApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+    Export:
+      Name: !Sub "${AWS::StackName}-WowApi"

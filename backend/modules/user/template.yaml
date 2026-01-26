@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: User Module - User management endpoints
+
+Parameters:
+  ApiId:
+    Type: String
+    Description: API Gateway ID
+  SupabaseUrl:
+    Type: String
+    Description: Supabase project URL
+  SupabaseKey:
+    Type: String
+    Description: Supabase anon key
+    NoEcho: true
+  AllowedOrigin:
+    Type: String
+    Description: Allowed CORS origin
+
+Resources:
+  UserApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../../src/
+      Handler: handler.handler
+      Runtime: python3.11
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          SUPABASE_URL: !Ref SupabaseUrl
+          SUPABASE_KEY: !Ref SupabaseKey
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Events:
+        GetUserEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiId
+            Path: /users/me
+            Method: GET
+        UpdateProfileEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiId
+            Path: /users/me/profile
+            Method: PUT
+      Policies:
+        - AWSLambdaBasicExecutionRole
