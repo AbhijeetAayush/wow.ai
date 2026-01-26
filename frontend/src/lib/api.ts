@@ -230,6 +230,15 @@ export const api = {
       throw error;
     }
   },
+
+  async getPlaybackUrl(trackName: string, artistName: string): Promise<{ video_id: string; youtube_url: string }> {
+    return apiRequest<{ video_id: string; youtube_url: string }>(
+      `/api/search/playback?track_name=${encodeURIComponent(trackName)}&artist_name=${encodeURIComponent(artistName)}`,
+      {
+        method: 'GET',
+      }
+    );
+  },
 };
 
 export interface Artist {
