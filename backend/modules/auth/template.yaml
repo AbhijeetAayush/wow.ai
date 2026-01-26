@@ -26,6 +26,13 @@ Parameters:
   CacheTtl:
     Type: String
     Description: Default cache TTL in seconds
+  JwtSecret:
+    Type: String
+    Description: JWT secret key for token signing
+    NoEcho: true
+  JwtExpiration:
+    Type: String
+    Description: JWT token expiration in seconds
 
 Resources:
   AuthApiFunction:
@@ -44,23 +51,28 @@ Resources:
           UPSTASH_REDIS_REST_URL: !Ref UpstashRedisUrl
           UPSTASH_REDIS_REST_TOKEN: !Ref UpstashRedisToken
           CACHE_TTL: !Ref CacheTtl
+          JWT_SECRET: !Ref JwtSecret
+          JWT_EXPIRATION: !Ref JwtExpiration
       Events:
         SignUpEvent:
           Type: Api
           Properties:
-            RestApiId: !Ref ApiId
+            RestApiId:
+              Ref: ApiId
             Path: /auth/signup
             Method: POST
         LoginEvent:
           Type: Api
           Properties:
-            RestApiId: !Ref ApiId
+            RestApiId:
+              Ref: ApiId
             Path: /auth/login
             Method: POST
         VerifyEvent:
           Type: Api
           Properties:
-            RestApiId: !Ref ApiId
+            RestApiId:
+              Ref: ApiId
             Path: /auth/verify
             Method: GET
       Policies:

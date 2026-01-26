@@ -5,18 +5,18 @@ Description: WOW Music App Backend API - Global Template
 Parameters:
   SupabaseUrl:
     Type: String
-    Description: Supabase project URL
+    Description: Supabase project URL (e.g., https://xxxxx.supabase.co)
   SupabaseKey:
     Type: String
     Description: Supabase anon key
     NoEcho: true
   AllowedOrigin:
     Type: String
-    Description: Allowed CORS origin
+    Description: Allowed CORS origin (use * for all or specific domain)
     Default: "*"
   UpstashRedisUrl:
     Type: String
-    Description: Upstash Redis REST URL
+    Description: Upstash Redis REST URL (e.g., https://xxxxx.upstash.io)
   UpstashRedisToken:
     Type: String
     Description: Upstash Redis REST token
@@ -24,6 +24,14 @@ Parameters:
   CacheTtl:
     Type: String
     Description: Default cache TTL in seconds
+    Default: "3600"
+  JwtSecret:
+    Type: String
+    Description: JWT secret key for token signing (min 32 characters)
+    NoEcho: true
+  JwtExpiration:
+    Type: String
+    Description: JWT token expiration in seconds
     Default: "3600"
 
 Globals:
@@ -36,46 +44,41 @@ Globals:
         SUPABASE_URL: !Ref SupabaseUrl
         SUPABASE_KEY: !Ref SupabaseKey
         ALLOWED_ORIGIN: !Ref AllowedOrigin
-        UPSTASH_REDIS_REST_URL: ${UpstashRedisUrl}
-        UPSTASH_REDIS_REST_TOKEN: ${UpstashRedisToken}
-        CACHE_TTL: ${CacheTtl}
+        UPSTASH_REDIS_REST_URL: !Ref UpstashRedisUrl
+        UPSTASH_REDIS_REST_TOKEN: !Ref UpstashRedisToken
+        CACHE_TTL: !Ref CacheTtl
+        JWT_SECRET: !Ref JwtSecret
+        JWT_EXPIRATION: !Ref JwtExpiration
 
 Resources:
   WowApi:
     Type: AWS::Serverless::Api
     Properties:
       StageName: Prod
-      Cors:
-        AllowMethods: "'*'"
-        AllowHeaders: "'*'"
-        AllowOrigin: !Ref AllowedOrigin
-        MaxAge: "'600'"
 
-  AuthModuleResources:
-    Type: AWS::Serverless::Application
+  WowApiFunction:
+    Type: AWS::Serverless::Function
     Properties:
-      Location: ./modules/auth/template.yaml
-      Parameters:
-        ApiId: !GetAtt WowApi.ApiId
-        SupabaseUrl: !Ref SupabaseUrl
-        SupabaseKey: !Ref SupabaseKey
-        AllowedOrigin: !Ref AllowedOrigin
-        UpstashRedisUrl: !Ref UpstashRedisUrl
-        UpstashRedisToken: !Ref UpstashRedisToken
-        CacheTtl: !Ref CacheTtl
-
-  UserModuleResources:
-    Type: AWS::Serverless::Application
-    Properties:
-      Location: ./modules/user/template.yaml
-      Parameters:
-        ApiId: !GetAtt WowApi.ApiId
-        SupabaseUrl: !Ref SupabaseUrl
-        SupabaseKey: !Ref SupabaseKey
-        AllowedOrigin: !Ref AllowedOrigin
-        UpstashRedisUrl: !Ref UpstashRedisUrl
-        UpstashRedisToken: !Ref UpstashRedisToken
-        CacheTtl: !Ref CacheTtl
+      CodeUri: src/
+      Handler: handler.handler
+      Runtime: python3.11
+      Timeout: 30
+      MemorySize: 512
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WowApi
+            Path: /{proxy+}
+            Method: ANY
+        RootEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WowApi
+            Path: /
+            Method: ANY
+      Policies:
+        - AWSLambdaBasicExecutionRole
 
 Outputs:
   WowApi:
