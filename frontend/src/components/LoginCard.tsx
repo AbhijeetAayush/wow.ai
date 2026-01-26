@@ -4,10 +4,12 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Input } from "@nextui-org/react";
 import { Mail, Lock } from "lucide-react";
+import { useRouter } from "next/navigation";
 import GoogleIcon from "./icons/GoogleIcon";
 import AppleIcon from "./icons/AppleIcon";
 
 export default function LoginCard() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -339,7 +341,10 @@ export default function LoginCard() {
           >
             <p className="text-[#999999] text-[10px] sm:text-xs font-light tracking-wide">
               Don't have an account?{" "}
-              <button className="text-white/90 hover:text-white transition-all duration-300 underline underline-offset-3 sm:underline-offset-4 decoration-white/30 hover:decoration-white/60">
+              <button
+                onClick={() => router.push("/signup")}
+                className="text-white/90 hover:text-white transition-all duration-300 underline underline-offset-3 sm:underline-offset-4 decoration-white/30 hover:decoration-white/60"
+              >
                 Sign up
               </button>
             </p>
