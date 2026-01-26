@@ -7,4 +7,4 @@ mangum==0.17.0
 supabase==2.0.0
 python-dotenv==1.0.0
 upstash-redis==1.0.0
-httpx==0.25.2
+httpx==0.24.1
