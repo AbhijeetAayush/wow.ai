@@ -520,20 +520,35 @@ class SearchService:
         
         return all_artists
     
-    def get_tracks_by_artists(self, artist_names: List[str], limit_per_artist: int = 5) -> List[Dict[str, Any]]:
+    def get_tracks_by_artists(self, artist_names: List[str], limit_per_artist: int = 10) -> List[Dict[str, Any]]:
         """
         Gets top tracks for multiple artists.
-        Returns combined list of tracks.
+        Returns combined list of tracks sorted by popularity.
+        Prioritizes tracks from selected artists.
         """
         all_tracks = []
+        seen_track_keys = set()
+        
         for artist_name in artist_names:
             try:
+                # Search for tracks by this specific artist
                 tracks = self.deezer_service.search_tracks(f"artist:\"{artist_name}\"", limit_per_artist)
-                all_tracks.extend(tracks)
+                for track in tracks:
+                    # Create unique key to avoid duplicates
+                    track_key = f"{track.get('track_name', '').lower()}_{track.get('artist_name', '').lower()}"
+                    if track_key not in seen_track_keys:
+                        all_tracks.append(track)
+                        seen_track_keys.add(track_key)
             except Exception:
                 continue
         
-        return all_tracks[:50]
+        # Sort by popularity (if available) or by duration
+        all_tracks.sort(key=lambda x: (
+            x.get("nb_fan", 0) if "nb_fan" in x else 0,
+            x.get("duration_ms", 0)
+        ), reverse=True)
+        
+        return all_tracks
     
     def get_tracks_by_language(self, language: str, limit: int = 20) -> List[Dict[str, Any]]:
         """
