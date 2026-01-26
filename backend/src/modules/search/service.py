@@ -8,6 +8,7 @@ from typing import List, Dict, Any, Optional
 from core.config import get_config
 from core.cache import get_cache
 from core.exceptions import DatabaseError
+from modules.search.repository import CachedArtistsRepository
 
 
 class DeezerService:
@@ -381,3 +382,181 @@ class SearchService:
         Used in playback phase.
         """
         return self.youtube_service.search_video(track_name, artist_name)
+    
+    def search_artists(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
+        """
+        Searches for artists on Deezer.
+        Returns list of artist metadata with images.
+        """
+        if not query or len(query.strip()) == 0:
+            return []
+        
+        cache_key = f"deezer:artist:{query.lower()}:{limit}"
+        cached_results = self.cache.get(cache_key)
+        if cached_results:
+            return cached_results
+        
+        params = {
+            "q": query.strip(),
+            "limit": min(limit, 50)
+        }
+        
+        try:
+            with httpx.Client() as client:
+                response = client.get(
+                    f"{self.deezer_service.base_url}/search/artist",
+                    params=params,
+                    timeout=10.0
+                )
+                response.raise_for_status()
+                data = response.json()
+                
+                artists = data.get("data", [])
+                
+                results = []
+                for artist in artists:
+                    result = {
+                        "artist_id": str(artist.get("id", "")),
+                        "artist_name": artist.get("name", ""),
+                        "picture_url": artist.get("picture_xl") or artist.get("picture_big") or artist.get("picture_medium") or artist.get("picture", ""),
+                        "nb_fan": artist.get("nb_fan", 0)
+                    }
+                    results.append(result)
+                
+                if results:
+                    self.cache.set(cache_key, results, 300)
+                
+                return results
+        except Exception as e:
+            return []
+    
+    def get_artists_by_languages(self, language_codes: List[str], artist_names_by_lang: Dict[str, List[str]]) -> List[Dict[str, Any]]:
+        """
+        Gets artists for multiple languages with two-layer caching.
+        Stores and retrieves by language combination (e.g., "en,hi,ko").
+        Popular artists (by nb_fan) are sorted first.
+        
+        Layer 1: Redis cache (fastest, reduces DB queries) - checks combination
+        Layer 2: Database cache (persistent storage) - checks combination, falls back to individual languages
+        Layer 3: API fetch (if not in cache) - fetches for all languages, combines, sorts by popularity
+        """
+        cached_repo = CachedArtistsRepository()
+        
+        # Create sorted language combination key (e.g., "en,hi,ko")
+        sorted_langs = sorted(language_codes)
+        lang_combo_key = ",".join(sorted_langs)
+        redis_key = f"artists:languages:{lang_combo_key}"
+        
+        # Layer 1: Check Redis cache first for the language combination (fastest)
+        redis_cached = self.cache.get(redis_key)
+        if redis_cached:
+            return redis_cached
+        
+        # Layer 2: Check database cache for the language combination
+        db_cached = cached_repo.get_by_language(lang_combo_key)
+        if db_cached:
+            # Populate Redis cache from database for faster future access
+            self.cache.set(redis_key, db_cached, 604800)  # 7 days in seconds
+            return db_cached
+        
+        # Layer 2b: Check database for individual languages and combine them
+        individual_artists = cached_repo.get_by_languages(language_codes)
+        if individual_artists:
+            # Remove duplicates and sort by popularity
+            seen_ids = set()
+            unique_artists = []
+            for artist in individual_artists:
+                if artist.get("artist_id") not in seen_ids:
+                    unique_artists.append(artist)
+                    seen_ids.add(artist["artist_id"])
+            
+            # Sort by popularity (nb_fan) descending
+            unique_artists.sort(key=lambda x: x.get("nb_fan", 0), reverse=True)
+            
+            # Save combined result to DB and Redis
+            cached_repo.save_for_language(lang_combo_key, unique_artists)
+            self.cache.set(redis_key, unique_artists, 604800)
+            return unique_artists
+        
+        # Layer 3: Fetch from API for all languages (if not in any cache)
+        all_artists = []
+        seen_ids = set()
+        
+        for lang_code in language_codes:
+            artist_names = artist_names_by_lang.get(lang_code, [])
+            for artist_name in artist_names:
+                try:
+                    artists = self.search_artists(artist_name, 5)
+                    for artist in artists:
+                        # Find best match
+                        if (artist_name.lower() in artist["artist_name"].lower() or 
+                            artist["artist_name"].lower() in artist_name.lower()):
+                            if artist["artist_id"] not in seen_ids:
+                                all_artists.append(artist)
+                                seen_ids.add(artist["artist_id"])
+                                break
+                except Exception as e:
+                    continue
+        
+        # Sort by popularity (nb_fan) descending - popular artists first
+        all_artists.sort(key=lambda x: x.get("nb_fan", 0), reverse=True)
+        
+        # Save to both layers: Database (persistent) and Redis (fast access)
+        if all_artists:
+            # Save individual languages to DB for future combinations
+            for lang_code in language_codes:
+                lang_artists = [a for a in all_artists if any(
+                    artist_name.lower() in a.get("artist_name", "").lower() or 
+                    a.get("artist_name", "").lower() in artist_name.lower()
+                    for artist_name in artist_names_by_lang.get(lang_code, [])
+                )]
+                if lang_artists:
+                    cached_repo.save_for_language(lang_code, lang_artists)
+            
+            # Save combined result for the language combination
+            cached_repo.save_for_language(lang_combo_key, all_artists)
+            # Save to Redis (fast access layer, 7 days = 604800 seconds)
+            self.cache.set(redis_key, all_artists, 604800)
+        
+        return all_artists
+    
+    def get_tracks_by_artists(self, artist_names: List[str], limit_per_artist: int = 5) -> List[Dict[str, Any]]:
+        """
+        Gets top tracks for multiple artists.
+        Returns combined list of tracks.
+        """
+        all_tracks = []
+        for artist_name in artist_names:
+            try:
+                tracks = self.deezer_service.search_tracks(f"artist:\"{artist_name}\"", limit_per_artist)
+                all_tracks.extend(tracks)
+            except Exception:
+                continue
+        
+        return all_tracks[:50]
+    
+    def get_tracks_by_language(self, language: str, limit: int = 20) -> List[Dict[str, Any]]:
+        """
+        Gets popular tracks for a specific language/genre.
+        Uses Deezer genre search.
+        """
+        language_genres = {
+            "english": "pop",
+            "hindi": "indian",
+            "spanish": "latin",
+            "french": "french pop",
+            "german": "german pop",
+            "italian": "italian pop",
+            "japanese": "j-pop",
+            "korean": "k-pop",
+            "portuguese": "brazilian",
+            "tamil": "tamil",
+            "telugu": "telugu",
+            "punjabi": "punjabi",
+            "bengali": "bengali",
+            "marathi": "marathi",
+            "gujarati": "gujarati",
+        }
+        
+        genre_query = language_genres.get(language.lower(), language)
+        return self.deezer_service.search_tracks(genre_query, limit)
