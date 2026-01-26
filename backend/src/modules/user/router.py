@@ -4,7 +4,7 @@ Defines HTTP endpoints for user profile operations.
 """
 
 from typing import Dict, Any
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from modules.user.service import UserService
 from modules.auth.service import AuthService
@@ -83,5 +83,38 @@ async def save_user_preferences(
         
         updated_profile = user_service.update_profile(user_id, {"preferences": current_prefs})
         return success_response(data=updated_profile)
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.get("/me/recent")
+async def get_recent_plays(
+    limit: int = Query(6, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Retrieves recent plays for the current user.
+    Returns most recent tracks first.
+    """
+    try:
+        tracks = user_service.get_recent_plays(user_id, limit=limit, offset=offset)
+        return success_response(data={"tracks": tracks, "count": len(tracks)})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.post("/me/recent")
+async def add_recent_play(
+    track: Dict[str, Any],
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Adds a track to the user's recent plays.
+    Moves existing track to top if already present.
+    """
+    try:
+        record = user_service.add_recent_play(user_id, track)
+        return success_response(data={"track": record.get("track_data", {})})
     except Exception as e:
         return error_response(str(e), status_code=500)

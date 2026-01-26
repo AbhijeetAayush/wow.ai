@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, User, Settings } from "lucide-react";
+import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, ChevronLeft, ChevronRight } from "lucide-react";
 import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -22,6 +22,7 @@ export default function Dashboard() {
   const [user, setUser] = useState<UserData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
+  const [recentPage, setRecentPage] = useState(0);
   const [topTracks, setTopTracks] = useState<Track[]>([]);
   const [recommended, setRecommended] = useState<Track[]>([]);
   const [preferences, setPreferences] = useState<{ languages?: string[]; artists?: string[] } | null>(null);
@@ -63,6 +64,16 @@ export default function Dashboard() {
           // Store preferences for use in UI
           setPreferences(userPreferences);
 
+          // Load recent plays
+          try {
+            const recentData = await api.getRecentPlays(30, 0);
+            setRecentTracks(recentData.tracks || []);
+          } catch (err) {
+            console.error("Failed to load recent plays:", err);
+          } finally {
+            setLoadingSections(prev => ({ ...prev, recent: false }));
+          }
+
           // Load personalized content
           const languages = userPreferences.languages || [];
           const artists = userPreferences.artists || [];
@@ -103,11 +114,6 @@ export default function Dashboard() {
                 ];
                 setRecommended(recommendedMix);
                 
-                // Recently Played: Remaining tracks
-                setRecentTracks([
-                  ...artistTracks.slice(30),
-                  ...otherTracks.slice(10)
-                ]);
               } else {
                 console.log("No tracks returned from personalized endpoint");
               }
@@ -119,7 +125,7 @@ export default function Dashboard() {
             console.log("No languages or artists selected");
           }
 
-          setLoadingSections({ recent: false, top: false, recommended: false });
+          setLoadingSections(prev => ({ ...prev, top: false, recommended: false }));
           setIsLoading(false);
         } catch (profileErr) {
           // If profile doesn't exist or there's an error, redirect to onboarding
@@ -208,6 +214,31 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  const recentPageSize = 6;
+  const recentPageCount = Math.ceil(recentTracks.length / recentPageSize);
+  const recentPageStart = recentPage * recentPageSize;
+  const recentPageItems = recentTracks.slice(recentPageStart, recentPageStart + recentPageSize);
+
+  const handleRecentPrev = () => {
+    setRecentPage((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleRecentNext = () => {
+    if (recentPageCount === 0) {
+      return;
+    }
+    setRecentPage((prev) => Math.min(recentPageCount - 1, prev + 1));
+  };
+
+  const handlePlayTrack = (track: Track) => {
+    playTrack(track);
+    setRecentTracks((prev) => {
+      const filtered = prev.filter((t) => t.deezer_id !== track.deezer_id);
+      return [track, ...filtered];
+    });
+    setRecentPage(0);
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
@@ -328,15 +359,35 @@ export default function Dashboard() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="mb-8"
           >
-            <div className="flex items-center gap-3 mb-6">
-              <Clock className="w-5 h-5 text-white/80" />
-              <h2 className="text-2xl sm:text-3xl font-light text-white">Recently Played</h2>
+            <div className="flex items-center justify-between gap-3 mb-6">
+              <div className="flex items-center gap-3">
+                <Clock className="w-5 h-5 text-white/80" />
+                <h2 className="text-2xl sm:text-3xl font-light text-white">Recently Played</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleRecentPrev}
+                  disabled={recentPage === 0}
+                  className="p-2 rounded-full hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  aria-label="Previous recent tracks"
+                >
+                  <ChevronLeft className="w-4 h-4 text-white" />
+                </button>
+                <button
+                  onClick={handleRecentNext}
+                  disabled={recentPageCount <= 1 || recentPage >= recentPageCount - 1}
+                  className="p-2 rounded-full hover:bg-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  aria-label="Next recent tracks"
+                >
+                  <ChevronRight className="w-4 h-4 text-white" />
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {loadingSections.recent
                 ? Array.from({ length: 6 }).map((_, i) => <LoadingCard key={i} />)
-                : recentTracks.length > 0
-                ? recentTracks.map((track, index) => (
+                : recentPageItems.length > 0
+                ? recentPageItems.map((track, index) => (
                     <motion.div
                       key={track.deezer_id}
                       initial={{ opacity: 0, y: 20 }}
@@ -344,7 +395,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
-                      onClick={() => playTrack(track)}
+                      onClick={() => handlePlayTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -364,7 +415,7 @@ export default function Dashboard() {
                             whileTap={{ scale: 0.9 }}
                             onClick={(e) => {
                               e.stopPropagation();
-                              playTrack(track);
+                                handlePlayTrack(track);
                             }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
@@ -422,7 +473,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
-                      onClick={() => playTrack(track)}
+                      onClick={() => handlePlayTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -440,10 +491,10 @@ export default function Dashboard() {
                           <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              playTrack(track);
-                            }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePlayTrack(track);
+                              }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <Play className="w-6 h-6 text-black ml-1" fill="black" />
@@ -489,7 +540,7 @@ export default function Dashboard() {
                       transition={{ duration: 0.4, delay: index * 0.05 }}
                       whileHover={{ y: -4 }}
                       className="group cursor-pointer"
-                      onClick={() => playTrack(track)}
+                      onClick={() => handlePlayTrack(track)}
                     >
                       <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
                         {track.album_art_url ? (
@@ -507,10 +558,10 @@ export default function Dashboard() {
                           <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              playTrack(track);
-                            }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePlayTrack(track);
+                              }}
                             className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                           >
                             <Play className="w-6 h-6 text-black ml-1" fill="black" />

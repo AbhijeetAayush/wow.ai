@@ -40,6 +40,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (response && response.video_id) {
         console.log("Setting YouTube video ID:", response.video_id);
         setYoutubeVideoId(response.video_id);
+        // Save to recent plays without blocking playback
+        api.addRecentPlay(track).catch((err) => {
+          console.error("Failed to save recent play:", err);
+        });
         // Wait a bit for player to initialize before playing
         setTimeout(() => {
           console.log("Setting isPlaying to true");
