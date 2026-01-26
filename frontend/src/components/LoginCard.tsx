@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Input } from "@nextui-org/react";
 import { Mail, Lock } from "lucide-react";
-import SpotifyIcon from "./icons/SpotifyIcon";
+import GoogleIcon from "./icons/GoogleIcon";
 import AppleIcon from "./icons/AppleIcon";
 
 export default function LoginCard() {
@@ -285,7 +285,7 @@ export default function LoginCard() {
             transition={{ duration: 0.7, delay: 0.5, ease: [0.22, 1, 0.36, 1] }}
             className="flex gap-3 sm:gap-4"
           >
-            {/* Spotify Button with Premium Glass - Responsive */}
+            {/* Google Button with Premium Glass - Responsive */}
             <motion.button
               whileHover={{ scale: 1.02, y: -1 }}
               whileTap={{ scale: 0.98 }}
@@ -298,8 +298,8 @@ export default function LoginCard() {
                 boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)",
               }}
             >
-              <SpotifyIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#1DB954] transition-all duration-300 group-hover:scale-110 group-hover:brightness-110 relative z-10" />
-              <span className="text-white/95 text-xs sm:text-sm font-light tracking-wide relative z-10">Spotify</span>
+              <GoogleIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-all duration-300 group-hover:scale-110 group-hover:brightness-110 relative z-10" />
+              <span className="text-white/95 text-xs sm:text-sm font-light tracking-wide relative z-10">Google</span>
               <motion.div
                 whileHover={{ opacity: 1 }}
                 className="absolute inset-0 bg-white/[0.08] opacity-0 transition-opacity duration-300"
