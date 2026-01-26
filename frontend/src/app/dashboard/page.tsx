@@ -2,21 +2,106 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getAuthToken, removeAuthToken } from "@/lib/api";
+import { motion } from "framer-motion";
+import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, User, Settings } from "lucide-react";
+import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
+import Link from "next/link";
+
+interface UserData {
+  email: string;
+  name?: string;
+  user_id: string;
+}
 
 export default function Dashboard() {
   const router = useRouter();
-  const [user, setUser] = useState<{ email?: string } | null>(null);
+  const [user, setUser] = useState<UserData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [recentTracks, setRecentTracks] = useState<Track[]>([]);
+  const [topTracks, setTopTracks] = useState<Track[]>([]);
+  const [recommended, setRecommended] = useState<Track[]>([]);
+  const [loadingSections, setLoadingSections] = useState({
+    recent: true,
+    top: true,
+    recommended: true,
+  });
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) {
-      router.push("/");
-      return;
-    }
+    const loadDashboard = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        router.push("/");
+        return;
+      }
 
-    // TODO: Fetch user profile from API
-    // For now, just show the dashboard
+      try {
+        const userData = await api.verifyToken(token);
+        setUser({
+          email: userData.email,
+          user_id: userData.user_id,
+        });
+
+        // Check if onboarding is complete
+        try {
+          const profile = await api.getUserProfile();
+          const preferences = profile.profile?.preferences || {};
+          const onboardingComplete = preferences.onboarding_complete;
+
+          console.log("Profile loaded:", { profile, preferences, onboardingComplete });
+
+          if (!onboardingComplete) {
+            console.log("Onboarding not complete, redirecting to /onboarding");
+            router.push("/onboarding");
+            return;
+          }
+
+          // Load personalized content
+          const languages = preferences.languages || [];
+          const artists = preferences.artists || [];
+
+          console.log("Loading personalized content for:", { languages, artists });
+
+          if (languages.length > 0 || artists.length > 0) {
+            try {
+              const personalizedData = await api.getPersonalizedTracks(languages, artists, 50);
+              const tracks = personalizedData.tracks || [];
+              
+              console.log("Loaded personalized tracks:", tracks.length);
+              
+              if (tracks.length > 0) {
+                // Split tracks into sections
+                const sectionSize = Math.ceil(tracks.length / 3);
+                setTopTracks(tracks.slice(0, sectionSize));
+                setRecommended(tracks.slice(sectionSize, sectionSize * 2));
+                setRecentTracks(tracks.slice(sectionSize * 2));
+              } else {
+                console.log("No tracks returned from personalized endpoint");
+              }
+            } catch (err) {
+              console.error("Failed to load personalized tracks:", err);
+              // Don't set empty arrays, let them show empty states
+            }
+          } else {
+            console.log("No languages or artists selected");
+          }
+
+          setLoadingSections({ recent: false, top: false, recommended: false });
+          setIsLoading(false);
+        } catch (profileErr) {
+          // If profile doesn't exist or there's an error, redirect to onboarding
+          console.log("Profile not found or error loading profile, redirecting to onboarding:", profileErr);
+          router.push("/onboarding");
+          return;
+        }
+      } catch (err) {
+        // Only redirect to login if token verification fails
+        console.error("Token verification failed:", err);
+        removeAuthToken();
+        router.push("/");
+      }
+    };
+
+    loadDashboard();
   }, [router]);
 
   const handleLogout = () => {
@@ -24,22 +109,371 @@ export default function Dashboard() {
     router.push("/");
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#1a1a1a] to-[#0a0a0a] flex items-center justify-center p-4">
-      <div className="max-w-4xl w-full">
-        <div className="bg-white/5 backdrop-blur-xl rounded-2xl border border-white/10 p-8">
-          <div className="flex justify-between items-center mb-8">
-            <h1 className="text-4xl font-extralight text-white">WOW Dashboard</h1>
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-white transition-colors"
-            >
-              Logout
-            </button>
+  const formatTime = (ms: number) => {
+    const minutes = Math.floor(ms / 60000);
+    const seconds = Math.floor((ms % 60000) / 1000);
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  const LoadingCard = () => (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="relative aspect-square rounded-xl overflow-hidden"
+      style={{
+        background: "rgba(255, 255, 255, 0.03)",
+        backdropFilter: "blur(20px) saturate(200%)",
+        WebkitBackdropFilter: "blur(20px) saturate(200%)",
+        border: "1px solid rgba(255, 255, 255, 0.08)",
+      }}
+    >
+      <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
+      <div className="absolute inset-0 animate-pulse bg-gradient-to-r from-transparent via-white/5 to-transparent" style={{ animation: "shimmer 2s infinite" }} />
+    </motion.div>
+  );
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
+        <div className="flex items-center justify-center min-h-screen">
+          <div className="text-center">
+            <div className="w-16 h-16 border-4 border-white/20 border-t-white rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-white/60">Loading your dashboard...</p>
           </div>
-          <p className="text-white/60">Welcome to your music dashboard!</p>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
+      {/* Premium animated gradient overlay */}
+      <motion.div
+        animate={{
+          background: [
+            "radial-gradient(circle at 20% 50%, rgba(255, 255, 255, 0.03) 0%, transparent 60%)",
+            "radial-gradient(circle at 80% 50%, rgba(255, 255, 255, 0.03) 0%, transparent 60%)",
+            "radial-gradient(circle at 20% 50%, rgba(255, 255, 255, 0.03) 0%, transparent 60%)",
+          ],
+        }}
+        transition={{
+          duration: 15,
+          repeat: Infinity,
+          ease: "easeInOut",
+        }}
+        className="fixed inset-0 pointer-events-none"
+      />
+
+      {/* Main Content */}
+      <div className="relative z-10 px-4 sm:px-6 md:px-8 lg:px-12 py-6 sm:py-8">
+        <div className="max-w-7xl mx-auto">
+          {/* Premium Header */}
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="mb-8"
+          >
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+              <div>
+                <h1 className="text-4xl sm:text-5xl md:text-6xl font-extralight text-white mb-2">
+                  Good {new Date().getHours() < 12 ? "Morning" : new Date().getHours() < 18 ? "Afternoon" : "Evening"}
+                </h1>
+                <p className="text-[#a0a0a0] text-sm sm:text-base">
+                  {user?.name || user?.email || "Welcome back"}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Link href="/search">
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    className="p-3 rounded-xl transition-all duration-300"
+                    style={{
+                      background: "rgba(255, 255, 255, 0.08)",
+                      backdropFilter: "blur(20px) saturate(200%)",
+                      WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                      border: "1px solid rgba(255, 255, 255, 0.1)",
+                    }}
+                  >
+                    <Search className="w-5 h-5 text-white" />
+                  </motion.button>
+                </Link>
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleLogout}
+                  className="px-4 py-2.5 rounded-xl text-white text-sm font-medium transition-all duration-300 flex items-center gap-2"
+                  style={{
+                    background: "rgba(255, 255, 255, 0.08)",
+                    backdropFilter: "blur(20px) saturate(200%)",
+                    WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                  }}
+                >
+                  <LogOut className="w-4 h-4" />
+                  Logout
+                </motion.button>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Quick Access Cards */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8"
+          >
+            {[
+              { icon: Search, label: "Search", href: "/search", color: "from-blue-500/20 to-purple-500/20" },
+              { icon: Music, label: "Library", href: "#", color: "from-purple-500/20 to-pink-500/20" },
+              { icon: Heart, label: "Liked", href: "#", color: "from-pink-500/20 to-red-500/20" },
+              { icon: Clock, label: "Recent", href: "#", color: "from-orange-500/20 to-yellow-500/20" },
+            ].map((item, index) => (
+              <Link key={item.label} href={item.href}>
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.4, delay: 0.1 + index * 0.05 }}
+                  whileHover={{ scale: 1.02, y: -2 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="relative p-6 rounded-2xl overflow-hidden cursor-pointer group"
+                  style={{
+                    background: "rgba(255, 255, 255, 0.05)",
+                    backdropFilter: "blur(20px) saturate(200%)",
+                    WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                  }}
+                >
+                  <div className={`absolute inset-0 bg-gradient-to-br ${item.color} opacity-0 group-hover:opacity-100 transition-opacity duration-300`} />
+                  <item.icon className="w-8 h-8 text-white mb-3 relative z-10" />
+                  <p className="text-white font-medium text-sm relative z-10">{item.label}</p>
+                </motion.div>
+              </Link>
+            ))}
+          </motion.div>
+
+          {/* Recently Played Section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="mb-8"
+          >
+            <div className="flex items-center gap-3 mb-6">
+              <Clock className="w-5 h-5 text-white/80" />
+              <h2 className="text-2xl sm:text-3xl font-light text-white">Recently Played</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {loadingSections.recent
+                ? Array.from({ length: 6 }).map((_, i) => <LoadingCard key={i} />)
+                : recentTracks.length > 0
+                ? recentTracks.map((track, index) => (
+                    <motion.div
+                      key={track.deezer_id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, delay: index * 0.05 }}
+                      whileHover={{ y: -4 }}
+                      className="group cursor-pointer"
+                    >
+                      <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
+                        {track.album_art_url ? (
+                          <img
+                            src={track.album_art_url}
+                            alt={track.track_name}
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-[#1a1a1a]">
+                            <Music className="w-12 h-12 text-[#666666]" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
+                          <motion.button
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                            className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Play className="w-6 h-6 text-black ml-1" fill="black" />
+                          </motion.button>
+                        </div>
+                      </div>
+                      <h3 className="text-white font-semibold text-sm truncate mb-1">{track.track_name}</h3>
+                      <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
+                    </motion.div>
+                  ))
+                : (
+                    <div className="col-span-full text-center py-12">
+                      <Music className="w-16 h-16 text-[#666666] mx-auto mb-4" />
+                      <p className="text-[#a0a0a0]">No recent tracks</p>
+                      <Link href="/search">
+                        <button className="mt-4 px-6 py-2 rounded-xl text-white text-sm font-medium transition-all duration-300"
+                          style={{
+                            background: "rgba(255, 255, 255, 0.1)",
+                            backdropFilter: "blur(20px)",
+                            border: "1px solid rgba(255, 255, 255, 0.2)",
+                          }}
+                        >
+                          Start Searching
+                        </button>
+                      </Link>
+                    </div>
+                  )}
+            </div>
+          </motion.div>
+
+          {/* Top Tracks Section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3 }}
+            className="mb-8"
+          >
+            <div className="flex items-center gap-3 mb-6">
+              <TrendingUp className="w-5 h-5 text-white/80" />
+              <h2 className="text-2xl sm:text-3xl font-light text-white">Top Tracks</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {loadingSections.top
+                ? Array.from({ length: 6 }).map((_, i) => <LoadingCard key={i} />)
+                : topTracks.length > 0
+                ? topTracks.map((track, index) => (
+                    <motion.div
+                      key={track.deezer_id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, delay: index * 0.05 }}
+                      whileHover={{ y: -4 }}
+                      className="group cursor-pointer"
+                    >
+                      <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
+                        {track.album_art_url ? (
+                          <img
+                            src={track.album_art_url}
+                            alt={track.track_name}
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-[#1a1a1a]">
+                            <Music className="w-12 h-12 text-[#666666]" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
+                          <motion.button
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                            className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Play className="w-6 h-6 text-black ml-1" fill="black" />
+                          </motion.button>
+                        </div>
+                      </div>
+                      <h3 className="text-white font-semibold text-sm truncate mb-1">{track.track_name}</h3>
+                      <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
+                    </motion.div>
+                  ))
+                : (
+                    <div className="col-span-full text-center py-12">
+                      <TrendingUp className="w-16 h-16 text-[#666666] mx-auto mb-4" />
+                      <p className="text-[#a0a0a0]">No top tracks yet</p>
+                    </div>
+                  )}
+            </div>
+          </motion.div>
+
+          {/* Recommended For You Section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.4 }}
+            className="mb-8"
+          >
+            <div className="flex items-center gap-3 mb-6">
+              <Heart className="w-5 h-5 text-white/80" />
+              <h2 className="text-2xl sm:text-3xl font-light text-white">Recommended For You</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {loadingSections.recommended
+                ? Array.from({ length: 6 }).map((_, i) => <LoadingCard key={i} />)
+                : recommended.length > 0
+                ? recommended.map((track, index) => (
+                    <motion.div
+                      key={track.deezer_id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, delay: index * 0.05 }}
+                      whileHover={{ y: -4 }}
+                      className="group cursor-pointer"
+                    >
+                      <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
+                        {track.album_art_url ? (
+                          <img
+                            src={track.album_art_url}
+                            alt={track.track_name}
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-[#1a1a1a]">
+                            <Music className="w-12 h-12 text-[#666666]" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
+                          <motion.button
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                            className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Play className="w-6 h-6 text-black ml-1" fill="black" />
+                          </motion.button>
+                        </div>
+                      </div>
+                      <h3 className="text-white font-semibold text-sm truncate mb-1">{track.track_name}</h3>
+                      <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
+                    </motion.div>
+                  ))
+                : (
+                    <div className="col-span-full">
+                      <div
+                        className="p-8 rounded-2xl text-center"
+                        style={{
+                          background: "rgba(255, 255, 255, 0.03)",
+                          backdropFilter: "blur(20px) saturate(200%)",
+                          border: "1px solid rgba(255, 255, 255, 0.08)",
+                        }}
+                      >
+                        <Heart className="w-16 h-16 text-[#666666] mx-auto mb-4" />
+                        <p className="text-[#a0a0a0] mb-2">Discover new music</p>
+                        <Link href="/search">
+                          <button className="mt-4 px-6 py-2 rounded-xl text-white text-sm font-medium transition-all duration-300"
+                            style={{
+                              background: "rgba(255, 255, 255, 0.1)",
+                              backdropFilter: "blur(20px)",
+                              border: "1px solid rgba(255, 255, 255, 0.2)",
+                            }}
+                          >
+                            Explore
+                          </button>
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+            </div>
+          </motion.div>
+        </div>
+      </div>
+
+      <style jsx>{`
+        @keyframes shimmer {
+          0% {
+            transform: translateX(-100%);
+          }
+          100% {
+            transform: translateX(100%);
+          }
+        }
+      `}</style>
     </div>
   );
 }
