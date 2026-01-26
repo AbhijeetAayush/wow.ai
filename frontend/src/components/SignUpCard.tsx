@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Input } from "@nextui-org/react";
 import { Mail, Lock, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import GoogleIcon from "./icons/GoogleIcon";
 import AppleIcon from "./icons/AppleIcon";
+import { api, setAuthToken } from "@/lib/api";
 
 export default function SignUpCard() {
   const router = useRouter();
@@ -16,11 +16,13 @@ export default function SignUpCard() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<string>("");
+  const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<{
     name?: string;
     email?: string;
     password?: string;
     confirmPassword?: string;
+    general?: string;
   }>({});
 
   useEffect(() => {
@@ -67,17 +69,47 @@ export default function SignUpCard() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateForm()) {
-      // Handle sign up logic here
-      console.log("Sign up:", { name, email, password });
-      // You can add API call here
+    setErrors({});
+    
+    if (!validateForm()) {
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await api.signup({ name, email, password, confirm_password: confirmPassword });
+      setAuthToken(response.access_token);
+      router.push("/dashboard");
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Sign up failed. Please try again.";
+      setErrors({ general: errorMessage });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOAuthStart = async (provider: "google" | "apple") => {
+    setErrors({});
+    setIsLoading(true);
+    try {
+      const redirectUrl = typeof window !== "undefined"
+        ? `${window.location.origin}/auth/callback`
+        : "http://localhost:3000/auth/callback";
+      const response = await api.oauthStart({ provider, redirect_url: redirectUrl });
+      if (!response.auth_url) {
+        throw new Error("Failed to start OAuth");
+      }
+      window.location.href = response.auth_url;
+    } catch (err) {
+      setErrors({ general: err instanceof Error ? err.message : "OAuth failed. Please try again." });
+      setIsLoading(false);
     }
   };
 
   return (
-    <div className="w-full max-w-[375px] sm:max-w-[400px] md:max-w-[420px] px-2 sm:px-4">
+    <div className="w-full max-w-[320px] sm:max-w-[360px] md:max-w-[380px] px-2 sm:px-3">
       {/* iPhone-shaped Premium Glassmorphism Card - Responsive */}
       <div className="relative overflow-hidden" style={{ borderRadius: "clamp(32px, 8vw, 47px)" }}>
         {/* iPhone Frame with notch - Responsive */}
@@ -90,7 +122,7 @@ export default function SignUpCard() {
             border: "clamp(4px, 1.5vw, 8px) solid rgba(255, 255, 255, 0.15)",
             borderRadius: "clamp(32px, 8vw, 47px)",
             boxShadow: "0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05) inset",
-            minHeight: "clamp(700px, 90vh, 800px)",
+            minHeight: "clamp(620px, 82vh, 700px)",
           }}
         >
           {/* iPhone Notch - Responsive */}
@@ -174,13 +206,13 @@ export default function SignUpCard() {
             }}
           />
         
-          <form onSubmit={handleSubmit} className="relative z-10 pt-12 sm:pt-14 md:pt-16 pb-6 sm:pb-7 md:pb-8 px-4 sm:px-6 md:px-8">
+          <form onSubmit={handleSubmit} className="relative z-10 pt-10 sm:pt-12 pb-4 sm:pb-5 px-3 sm:px-4">
             {/* Premium Logo and Title - Responsive */}
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-              className="text-center mb-8 sm:mb-10 md:mb-12"
+              className="text-center mb-6 sm:mb-7"
             >
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-extralight tracking-[-0.02em] text-white mb-2 sm:mb-3 leading-none">
                 WOW
@@ -191,16 +223,27 @@ export default function SignUpCard() {
               <div className="mt-4 sm:mt-5 w-10 sm:w-12 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent mx-auto" />
             </motion.div>
 
+            {/* General Error Message */}
+            {errors.general && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mb-4 p-3 rounded-lg text-sm text-red-400 bg-red-500/10 border border-red-500/20"
+              >
+                {errors.general}
+              </motion.div>
+            )}
+
             {/* Premium Input Fields - Responsive */}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-4 sm:space-y-5 mb-6 sm:mb-7 md:mb-8"
+              className="space-y-3 sm:space-y-3.5 mb-4 sm:mb-5"
             >
               {/* Name Field */}
               <div 
-                className="relative rounded-xl transition-all duration-500 ease-out"
+                className="relative rounded-xl transition-all duration-500 ease-out w-full overflow-hidden"
                 style={{
                   background: focusedField === "name" 
                     ? "rgba(8, 8, 8, 0.7)" 
@@ -218,34 +261,26 @@ export default function SignUpCard() {
                   transform: focusedField === "name" ? "translateY(-1px)" : "translateY(0)",
                 }}
               >
-                <Input
-                  type="text"
-                  placeholder="Full name"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (errors.name) setErrors({ ...errors, name: undefined });
-                  }}
-                  onFocus={() => setFocusedField("name")}
-                  onBlur={() => setFocusedField(null)}
-                  startContent={
-                    <User 
-                      className={`transition-all duration-300 ${
-                        focusedField === "name" ? "text-white scale-110" : "text-[#999999]"
-                      }`} 
-                      size={18}
-                      style={{ width: "clamp(16px, 4vw, 19px)", height: "clamp(16px, 4vw, 19px)" }}
-                    />
-                  }
-                  classNames={{
-                    base: "w-full",
-                    input: "text-white text-[14px] sm:text-[15px] placeholder:text-[#999999] bg-transparent font-light tracking-wide",
-                    inputWrapper: "bg-transparent border-0 shadow-none rounded-xl",
-                    innerWrapper: "py-3 sm:py-4",
-                  }}
-                  variant="bordered"
-                  size="lg"
-                />
+                <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5">
+                  <User
+                    className={`transition-all duration-300 ${
+                      focusedField === "name" ? "text-white scale-110" : "text-[#999999]"
+                    }`}
+                    size={16}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Full name"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (errors.name) setErrors({ ...errors, name: undefined });
+                    }}
+                    onFocus={() => setFocusedField("name")}
+                    onBlur={() => setFocusedField(null)}
+                    className="flex-1 bg-transparent text-white text-[13px] sm:text-[14px] placeholder:text-[#999999] font-light tracking-wide outline-none"
+                  />
+                </div>
                 {errors.name && (
                   <p className="text-red-400 text-xs mt-1 px-4">{errors.name}</p>
                 )}
@@ -253,7 +288,7 @@ export default function SignUpCard() {
 
               {/* Email Field */}
               <div 
-                className="relative rounded-xl transition-all duration-500 ease-out"
+                className="relative rounded-xl transition-all duration-500 ease-out w-full overflow-hidden"
                 style={{
                   background: focusedField === "email" 
                     ? "rgba(8, 8, 8, 0.7)" 
@@ -271,34 +306,26 @@ export default function SignUpCard() {
                   transform: focusedField === "email" ? "translateY(-1px)" : "translateY(0)",
                 }}
               >
-                <Input
-                  type="email"
-                  placeholder="Email address"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (errors.email) setErrors({ ...errors, email: undefined });
-                  }}
-                  onFocus={() => setFocusedField("email")}
-                  onBlur={() => setFocusedField(null)}
-                  startContent={
-                    <Mail 
-                      className={`transition-all duration-300 ${
-                        focusedField === "email" ? "text-white scale-110" : "text-[#999999]"
-                      }`} 
-                      size={18}
-                      style={{ width: "clamp(16px, 4vw, 19px)", height: "clamp(16px, 4vw, 19px)" }}
-                    />
-                  }
-                  classNames={{
-                    base: "w-full",
-                    input: "text-white text-[14px] sm:text-[15px] placeholder:text-[#999999] bg-transparent font-light tracking-wide",
-                    inputWrapper: "bg-transparent border-0 shadow-none rounded-xl",
-                    innerWrapper: "py-3 sm:py-4",
-                  }}
-                  variant="bordered"
-                  size="lg"
-                />
+                <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5">
+                  <Mail
+                    className={`transition-all duration-300 ${
+                      focusedField === "email" ? "text-white scale-110" : "text-[#999999]"
+                    }`}
+                    size={16}
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email address"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errors.email) setErrors({ ...errors, email: undefined });
+                    }}
+                    onFocus={() => setFocusedField("email")}
+                    onBlur={() => setFocusedField(null)}
+                    className="flex-1 bg-transparent text-white text-[13px] sm:text-[14px] placeholder:text-[#999999] font-light tracking-wide outline-none"
+                  />
+                </div>
                 {errors.email && (
                   <p className="text-red-400 text-xs mt-1 px-4">{errors.email}</p>
                 )}
@@ -306,7 +333,7 @@ export default function SignUpCard() {
 
               {/* Password Field */}
               <div 
-                className="relative rounded-xl transition-all duration-500 ease-out"
+                className="relative rounded-xl transition-all duration-500 ease-out w-full overflow-hidden"
                 style={{
                   background: focusedField === "password" 
                     ? "rgba(8, 8, 8, 0.7)" 
@@ -324,34 +351,26 @@ export default function SignUpCard() {
                   transform: focusedField === "password" ? "translateY(-1px)" : "translateY(0)",
                 }}
               >
-                <Input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (errors.password) setErrors({ ...errors, password: undefined });
-                  }}
-                  onFocus={() => setFocusedField("password")}
-                  onBlur={() => setFocusedField(null)}
-                  startContent={
-                    <Lock 
-                      className={`transition-all duration-300 ${
-                        focusedField === "password" ? "text-white scale-110" : "text-[#999999]"
-                      }`} 
-                      size={18}
-                      style={{ width: "clamp(16px, 4vw, 19px)", height: "clamp(16px, 4vw, 19px)" }}
-                    />
-                  }
-                  classNames={{
-                    base: "w-full",
-                    input: "text-white text-[14px] sm:text-[15px] placeholder:text-[#999999] bg-transparent font-light tracking-wide",
-                    inputWrapper: "bg-transparent border-0 shadow-none rounded-xl",
-                    innerWrapper: "py-3 sm:py-4",
-                  }}
-                  variant="bordered"
-                  size="lg"
-                />
+                <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5">
+                  <Lock
+                    className={`transition-all duration-300 ${
+                      focusedField === "password" ? "text-white scale-110" : "text-[#999999]"
+                    }`}
+                    size={16}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errors.password) setErrors({ ...errors, password: undefined });
+                    }}
+                    onFocus={() => setFocusedField("password")}
+                    onBlur={() => setFocusedField(null)}
+                    className="flex-1 bg-transparent text-white text-[13px] sm:text-[14px] placeholder:text-[#999999] font-light tracking-wide outline-none"
+                  />
+                </div>
                 {errors.password && (
                   <p className="text-red-400 text-xs mt-1 px-4">{errors.password}</p>
                 )}
@@ -359,7 +378,7 @@ export default function SignUpCard() {
 
               {/* Confirm Password Field */}
               <div 
-                className="relative rounded-xl transition-all duration-500 ease-out"
+                className="relative rounded-xl transition-all duration-500 ease-out w-full overflow-hidden"
                 style={{
                   background: focusedField === "confirmPassword" 
                     ? "rgba(8, 8, 8, 0.7)" 
@@ -377,34 +396,26 @@ export default function SignUpCard() {
                   transform: focusedField === "confirmPassword" ? "translateY(-1px)" : "translateY(0)",
                 }}
               >
-                <Input
-                  type="password"
-                  placeholder="Confirm password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (errors.confirmPassword) setErrors({ ...errors, confirmPassword: undefined });
-                  }}
-                  onFocus={() => setFocusedField("confirmPassword")}
-                  onBlur={() => setFocusedField(null)}
-                  startContent={
-                    <Lock 
-                      className={`transition-all duration-300 ${
-                        focusedField === "confirmPassword" ? "text-white scale-110" : "text-[#999999]"
-                      }`} 
-                      size={18}
-                      style={{ width: "clamp(16px, 4vw, 19px)", height: "clamp(16px, 4vw, 19px)" }}
-                    />
-                  }
-                  classNames={{
-                    base: "w-full",
-                    input: "text-white text-[14px] sm:text-[15px] placeholder:text-[#999999] bg-transparent font-light tracking-wide",
-                    inputWrapper: "bg-transparent border-0 shadow-none rounded-xl",
-                    innerWrapper: "py-3 sm:py-4",
-                  }}
-                  variant="bordered"
-                  size="lg"
-                />
+                <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5">
+                  <Lock
+                    className={`transition-all duration-300 ${
+                      focusedField === "confirmPassword" ? "text-white scale-110" : "text-[#999999]"
+                    }`}
+                    size={16}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Confirm password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (errors.confirmPassword) setErrors({ ...errors, confirmPassword: undefined });
+                    }}
+                    onFocus={() => setFocusedField("confirmPassword")}
+                    onBlur={() => setFocusedField(null)}
+                    className="flex-1 bg-transparent text-white text-[13px] sm:text-[14px] placeholder:text-[#999999] font-light tracking-wide outline-none"
+                  />
+                </div>
                 {errors.confirmPassword && (
                   <p className="text-red-400 text-xs mt-1 px-4">{errors.confirmPassword}</p>
                 )}
@@ -417,9 +428,10 @@ export default function SignUpCard() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              whileHover={{ scale: 1.01, y: -1 }}
-              whileTap={{ scale: 0.99 }}
-              className="w-full py-3.5 sm:py-4 px-5 sm:px-6 rounded-xl font-medium text-[14px] sm:text-[15px] tracking-wider transition-all duration-300 mb-6 sm:mb-7 md:mb-8 relative overflow-hidden group"
+              whileHover={{ scale: isLoading ? 1 : 1.01, y: isLoading ? 0 : -1 }}
+              whileTap={{ scale: isLoading ? 1 : 0.99 }}
+              disabled={isLoading}
+              className="w-full py-3.5 sm:py-4 px-5 sm:px-6 rounded-xl font-medium text-[14px] sm:text-[15px] tracking-wider transition-all duration-300 mb-6 sm:mb-7 md:mb-8 relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 background: "rgba(255, 255, 255, 0.98)",
                 backdropFilter: "blur(12px)",
@@ -428,9 +440,11 @@ export default function SignUpCard() {
                 boxShadow: "0 8px 24px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.1) inset",
               }}
             >
-              <span className="relative z-10 font-medium">Sign Up</span>
+              <span className="relative z-10 font-medium">
+                {isLoading ? "Creating account..." : "Sign Up"}
+              </span>
               <motion.div
-                whileHover={{ opacity: 1 }}
+                whileHover={{ opacity: isLoading ? 0 : 1 }}
                 className="absolute inset-0 bg-gradient-to-r from-white/60 via-white/30 to-transparent opacity-0 transition-opacity duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -458,9 +472,11 @@ export default function SignUpCard() {
               {/* Google Button with Premium Glass - Responsive */}
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.02, y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                className="flex-1 rounded-xl p-4 sm:p-5 flex items-center justify-center gap-2 sm:gap-3 transition-all duration-300 group relative overflow-hidden"
+                onClick={() => handleOAuthStart("google")}
+                disabled={isLoading}
+                whileHover={{ scale: isLoading ? 1 : 1.02, y: isLoading ? 0 : -1 }}
+                whileTap={{ scale: isLoading ? 1 : 0.98 }}
+                className="flex-1 rounded-xl p-4 sm:p-5 flex items-center justify-center gap-2 sm:gap-3 transition-all duration-300 group relative overflow-hidden disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
                   background: "rgba(8, 8, 8, 0.6)",
                   backdropFilter: "blur(12px) saturate(200%)",
@@ -484,6 +500,7 @@ export default function SignUpCard() {
                 whileHover={{ scale: 1.02, y: -1 }}
                 whileTap={{ scale: 0.98 }}
                 className="flex-1 rounded-xl p-4 sm:p-5 flex items-center justify-center gap-2 sm:gap-3 transition-all duration-300 group relative overflow-hidden"
+                onClick={() => handleOAuthStart("apple")}
                 style={{
                   background: "rgba(8, 8, 8, 0.6)",
                   backdropFilter: "blur(12px) saturate(200%)",
