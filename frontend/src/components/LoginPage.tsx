@@ -1,9 +1,61 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import { motion, useAnimation } from "framer-motion";
 import LoginCard from "./LoginCard";
 
 export default function LoginPage() {
+  const [phoneVisible, setPhoneVisible] = useState(false);
+  const [wPulse, setWPulse] = useState(false);
+  const oControls = useAnimation();
+  const wLeftControls = useAnimation();
+  const wRightControls = useAnimation();
+
+  // Animation sequence: O goes up, phone comes from bottom, then W's pulse
+  useEffect(() => {
+    // Step 1: O goes up after 1.5s
+    const timer1 = setTimeout(() => {
+      oControls.start({
+        y: -80,
+        opacity: 0,
+        scale: 0.8,
+        transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] }
+      });
+    }, 1500);
+
+    // Step 2: Phone comes from bottom after O starts moving (1.7s)
+    const timer2 = setTimeout(() => {
+      setPhoneVisible(true);
+    }, 1700);
+
+    // Step 3: W's pulse once after phone is in place (3.5s)
+    const timer3 = setTimeout(() => {
+      setWPulse(true);
+      wLeftControls.start({
+        scale: [1, 1.15, 1, 1.1, 1],
+        transition: { 
+          duration: 1.5, 
+          ease: "easeInOut",
+          times: [0, 0.3, 0.6, 0.8, 1]
+        }
+      });
+      wRightControls.start({
+        scale: [1, 1.15, 1, 1.1, 1],
+        transition: { 
+          duration: 1.5, 
+          ease: "easeInOut",
+          times: [0, 0.3, 0.6, 0.8, 1]
+        }
+      });
+    }, 3500);
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      clearTimeout(timer3);
+    };
+  }, [oControls, wLeftControls, wRightControls]);
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a0a0a]">
       {/* Rich gradient background with depth */}
@@ -44,9 +96,9 @@ export default function LoginPage() {
         transition={{ duration: 1 }}
         className="absolute inset-0 flex items-center justify-center z-0 pointer-events-none overflow-hidden"
       >
-        {/* Base text with distortion and faded effect */}
+        {/* Base text with distortion and faded effect - Split into W, O, W for animation */}
         <h1
-          className="text-[180px] sm:text-[240px] md:text-[300px] lg:text-[400px] xl:text-[450px] font-black tracking-[-0.05em] select-none text-white/8 relative"
+          className="text-[180px] sm:text-[240px] md:text-[300px] lg:text-[400px] xl:text-[450px] font-black tracking-[-0.05em] select-none text-white/8 relative flex items-center justify-center"
           style={{
             fontFamily: "system-ui, -apple-system, sans-serif",
             letterSpacing: "-0.05em",
@@ -56,7 +108,25 @@ export default function LoginPage() {
             opacity: 0.12,
           }}
         >
-          WOW
+          <motion.span
+            animate={wLeftControls}
+            className="inline-block"
+          >
+            W
+          </motion.span>
+          <motion.span
+            animate={oControls}
+            className="inline-block"
+            style={{ marginLeft: "-0.05em", marginRight: "-0.05em" }}
+          >
+            O
+          </motion.span>
+          <motion.span
+            animate={wRightControls}
+            className="inline-block"
+          >
+            W
+          </motion.span>
         </h1>
         
         {/* Mosaic square grid overlay - primary pattern */}
@@ -153,11 +223,18 @@ export default function LoginPage() {
         />
       </motion.div>
 
-      {/* Centered login card - Responsive */}
+      {/* Centered login card - Responsive with entrance from bottom replacing O */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, scale: 0.9, y: 150 }}
+        animate={phoneVisible ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.9, y: 150 }}
+        transition={{ 
+          delay: 1.7,
+          duration: 1, 
+          ease: [0.22, 1, 0.36, 1],
+          type: "spring",
+          stiffness: 120,
+          damping: 25
+        }}
         className="absolute inset-0 flex items-center justify-center z-10 px-4 sm:px-6 md:px-8 py-4 sm:py-6 md:py-8"
       >
         <LoginCard />
