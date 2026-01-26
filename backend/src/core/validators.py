@@ -82,6 +82,23 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1)
 
 
+class OAuthStartRequest(BaseModel):
+    """
+    Request model for OAuth start.
+    Validates OAuth provider and redirect URL.
+    """
+    provider: str = Field(..., pattern="^(google|apple)$")
+    redirect_url: Optional[str] = None
+
+
+class OAuthCallbackRequest(BaseModel):
+    """
+    Request model for OAuth callback.
+    Validates access token.
+    """
+    token: str
+
+
 class TokenResponse(BaseModel):
     """
     Response model for authentication tokens.
@@ -91,3 +108,6 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user_id: str
     email: str
+    name: Optional[str] = None
+    refresh_token: Optional[str] = None
+    expires_in: Optional[int] = None
