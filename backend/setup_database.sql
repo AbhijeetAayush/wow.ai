@@ -24,14 +24,14 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 );
 
 -- Cached artists table for language-based artist storage
--- Stores both individual languages and language combinations
+-- Stores both individual languages and language combinations permanently
+-- Redis cache handles expiration, database stores data permanently
 CREATE TABLE IF NOT EXISTS cached_artists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     language_code VARCHAR(100) NOT NULL, -- Can be single language or comma-separated combination (e.g., "en,hi,ko")
     artist_data JSONB NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     UNIQUE(language_code)
 );
 
@@ -39,7 +39,6 @@ CREATE TABLE IF NOT EXISTS cached_artists (
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_cached_artists_language ON cached_artists(language_code);
-CREATE INDEX IF NOT EXISTS idx_cached_artists_expires ON cached_artists(expires_at);
 
 -- Enable Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
