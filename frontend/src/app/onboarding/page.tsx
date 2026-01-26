@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, X, Globe, Music, Loader2 } from "lucide-react";
 import { getAuthToken, api, Artist } from "@/lib/api";
+import Navbar from "@/components/Navbar";
 
 interface Language {
   code: string;
@@ -99,31 +100,44 @@ export default function OnboardingPage() {
   const [languagesToShow, setLanguagesToShow] = useState<Language[]>([]);
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) {
-      router.push("/");
-      return;
-    }
+    const checkAuth = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        router.push("/");
+        return;
+      }
 
-    const suggested = getLocationBasedLanguages();
-    const allLangs = [...ALL_LANGUAGES];
-    const english = allLangs.find(l => l.code === "en");
-    const hindi = allLangs.find(l => l.code === "hi");
-    
-    // Get regional languages (excluding English and Hindi)
-    const regionalLangs = suggested.filter(l => l.code !== "en" && l.code !== "hi");
-    
-    // Get all other languages (excluding English, Hindi, and regional)
-    const regionalCodes = new Set(regionalLangs.map(l => l.code));
-    const otherLangs = allLangs.filter(l => 
-      l.code !== "en" && 
-      l.code !== "hi" && 
-      !regionalCodes.has(l.code)
-    );
-    
-    // Order: English (1st), Hindi (2nd), Regional languages, Other languages
-    const firstTwo = [english, hindi].filter(Boolean) as Language[];
-    setLanguagesToShow([...firstTwo, ...regionalLangs, ...otherLangs]);
+      // Verify token is still valid
+      try {
+        await api.verifyToken(token);
+      } catch (err) {
+        console.error("Token verification failed, redirecting to login:", err);
+        router.push("/");
+        return;
+      }
+
+      const suggested = getLocationBasedLanguages();
+      const allLangs = [...ALL_LANGUAGES];
+      const english = allLangs.find(l => l.code === "en");
+      const hindi = allLangs.find(l => l.code === "hi");
+      
+      // Get regional languages (excluding English and Hindi)
+      const regionalLangs = suggested.filter(l => l.code !== "en" && l.code !== "hi");
+      
+      // Get all other languages (excluding English, Hindi, and regional)
+      const regionalCodes = new Set(regionalLangs.map(l => l.code));
+      const otherLangs = allLangs.filter(l => 
+        l.code !== "en" && 
+        l.code !== "hi" && 
+        !regionalCodes.has(l.code)
+      );
+      
+      // Order: English (1st), Hindi (2nd), Regional languages, Other languages
+      const firstTwo = [english, hindi].filter(Boolean) as Language[];
+      setLanguagesToShow([...firstTwo, ...regionalLangs, ...otherLangs]);
+    };
+
+    checkAuth();
   }, [router]);
 
   useEffect(() => {
@@ -261,6 +275,24 @@ export default function OnboardingPage() {
   const handleFinish = async () => {
     setSaving(true);
     try {
+      // Verify token before saving
+      const token = getAuthToken();
+      if (!token) {
+        alert("Session expired. Please log in again.");
+        router.push("/");
+        return;
+      }
+
+      // Try to verify token first
+      try {
+        await api.verifyToken(token);
+      } catch (verifyErr) {
+        console.error("Token expired, redirecting to login:", verifyErr);
+        alert("Your session has expired. Please log in again.");
+        router.push("/");
+        return;
+      }
+
       await api.savePreferences({
         languages: selectedLanguages,
         artists: selectedArtists.map(a => a.artist_name),
@@ -269,19 +301,26 @@ export default function OnboardingPage() {
       router.push("/dashboard");
     } catch (err) {
       console.error("Failed to save preferences:", err);
-      alert("Failed to save preferences. Please try again.");
+      const errorMessage = err instanceof Error ? err.message : "Failed to save preferences. Please try again.";
+      if (errorMessage.includes("401") || errorMessage.includes("expired") || errorMessage.includes("Invalid")) {
+        alert("Your session has expired. Please log in again.");
+        router.push("/");
+      } else {
+        alert(errorMessage);
+      }
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d] flex items-center justify-center p-4 pt-32 sm:pt-36">
+      <Navbar />
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
-        className="w-full max-w-4xl"
+        className="w-full max-w-4xl relative z-10"
         style={{
           background: "rgba(255, 255, 255, 0.05)",
           backdropFilter: "blur(20px) saturate(200%)",
@@ -377,8 +416,43 @@ export default function OnboardingPage() {
               
               <div className="max-h-[500px] overflow-y-auto pr-2 custom-scrollbar mb-6">
                 {artists.length === 0 && loadingArtists ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {Array.from({ length: 12 }).map((_, i) => (
+                      <motion.div
+                        key={i}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: i * 0.05 }}
+                        className="relative"
+                      >
+                        <div
+                          className="relative aspect-square rounded-xl overflow-hidden"
+                          style={{
+                            background: "rgba(255, 255, 255, 0.03)",
+                            backdropFilter: "blur(20px) saturate(200%)",
+                            WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                            border: "1px solid rgba(255, 255, 255, 0.08)",
+                          }}
+                        >
+                          <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
+                          <div 
+                            className="absolute inset-0"
+                            style={{ 
+                              background: "linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent)",
+                              animation: "shimmer 2s infinite",
+                            }}
+                          />
+                        </div>
+                        <div className="mt-2 h-4 bg-white/5 rounded" style={{
+                          backdropFilter: "blur(10px)",
+                          border: "1px solid rgba(255, 255, 255, 0.05)",
+                        }} />
+                      </motion.div>
+                    ))}
+                  </div>
+                ) : artists.length === 0 ? (
                   <div className="flex items-center justify-center py-12">
-                    <Loader2 className="w-8 h-8 text-white animate-spin" />
+                    <p className="text-white/60">No artists found</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
@@ -425,8 +499,39 @@ export default function OnboardingPage() {
                 )}
                 <div ref={observerTarget} className="h-4" />
                 {loadingArtists && artists.length > 0 && (
-                  <div className="flex items-center justify-center py-4">
-                    <Loader2 className="w-6 h-6 text-white animate-spin" />
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <motion.div
+                        key={`loading-${i}`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: i * 0.1 }}
+                        className="relative"
+                      >
+                        <div
+                          className="relative aspect-square rounded-xl overflow-hidden"
+                          style={{
+                            background: "rgba(255, 255, 255, 0.03)",
+                            backdropFilter: "blur(20px) saturate(200%)",
+                            WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                            border: "1px solid rgba(255, 255, 255, 0.08)",
+                          }}
+                        >
+                          <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
+                          <div 
+                            className="absolute inset-0"
+                            style={{ 
+                              background: "linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent)",
+                              animation: "shimmer 2s infinite",
+                            }}
+                          />
+                        </div>
+                        <div className="mt-2 h-4 bg-white/5 rounded" style={{
+                          backdropFilter: "blur(10px)",
+                          border: "1px solid rgba(255, 255, 255, 0.05)",
+                        }} />
+                      </motion.div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -476,6 +581,14 @@ export default function OnboardingPage() {
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
           background: rgba(255, 255, 255, 0.3);
+        }
+        @keyframes shimmer {
+          0% {
+            transform: translateX(-100%);
+          }
+          100% {
+            transform: translateX(100%);
+          }
         }
       `}</style>
     </div>

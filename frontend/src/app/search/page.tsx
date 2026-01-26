@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Search, Music } from "lucide-react";
 import { api, Track } from "@/lib/api";
+import Navbar from "@/components/Navbar";
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
@@ -40,22 +41,24 @@ export default function SearchPage() {
   }, [query, performSearch]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d] px-4 sm:px-6 md:px-8 py-6 sm:py-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Search Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white mb-2">
-            Search
-          </h1>
-          <p className="text-[#a0a0a0] text-sm sm:text-base">
-            Find any song in the world
-          </p>
-        </motion.div>
+    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
+      <Navbar />
+      <div className="px-4 sm:px-6 md:px-8 lg:px-12 pt-24 sm:pt-28 pb-6 sm:pb-8">
+        <div className="max-w-7xl mx-auto">
+          {/* Search Header */}
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="mb-8"
+          >
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white mb-2">
+              Search
+            </h1>
+            <p className="text-[#a0a0a0] text-sm sm:text-base">
+              Find any song in the world
+            </p>
+          </motion.div>
 
         {/* Search Bar */}
         <motion.div
@@ -163,6 +166,7 @@ export default function SearchPage() {
             </p>
           </motion.div>
         )}
+        </div>
       </div>
     </div>
   );
