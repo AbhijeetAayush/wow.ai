@@ -56,3 +56,23 @@ async def update_user_profile(
         return success_response(data=updated_profile)
     except Exception as e:
         return error_response(str(e), status_code=500)
+
+
+@router.post("/me/preferences")
+async def save_user_preferences(
+    preferences: Dict[str, Any],
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Saves user preferences (languages, artists, etc.).
+    Requires valid authentication token.
+    """
+    try:
+        profile = user_service.get_user_profile(user_id)
+        current_prefs = profile.get("profile", {}).get("preferences", {})
+        current_prefs.update(preferences)
+        
+        updated_profile = user_service.update_profile(user_id, {"preferences": current_prefs})
+        return success_response(data=updated_profile)
+    except Exception as e:
+        return error_response(str(e), status_code=500)
