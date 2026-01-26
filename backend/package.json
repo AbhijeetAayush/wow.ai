@@ -1,0 +1,13 @@
+{
+  "name": "wow-backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "uvicorn src.app:app --reload --host 0.0.0.0 --port 8000",
+    "build": "sam build",
+    "deploy": "sam deploy",
+    "local": "sam local start-api",
+    "test": "pytest"
+  },
+  "description": "WOW Music App Backend - FastAPI with AWS Lambda"
+}

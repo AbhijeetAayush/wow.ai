@@ -1,0 +1,28 @@
+{
+  "name": "wow-music-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WOW - A music streaming app like Spotify",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install"
+  },
+  "keywords": [
+    "music",
+    "streaming",
+    "spotify",
+    "react",
+    "nextjs",
+    "fastapi",
+    "aws"
+  ],
+  "author": "",
+  "license": "ISC"
+}
