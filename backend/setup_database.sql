@@ -35,14 +35,27 @@ CREATE TABLE IF NOT EXISTS cached_artists (
     UNIQUE(language_code)
 );
 
+-- Recent plays table for per-user listening history
+-- Stores track payloads with most recent plays first
+CREATE TABLE IF NOT EXISTS recent_plays (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    deezer_id VARCHAR(100) NOT NULL,
+    track_data JSONB NOT NULL,
+    played_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_cached_artists_language ON cached_artists(language_code);
+CREATE INDEX IF NOT EXISTS idx_recent_plays_user_id ON recent_plays(user_id);
+CREATE INDEX IF NOT EXISTS idx_recent_plays_played_at ON recent_plays(played_at DESC);
 
 -- Enable Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recent_plays ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access (adjust based on your needs)
 -- For now, allowing public access since we're using JWT authentication
@@ -58,6 +71,13 @@ BEGIN
     
     BEGIN
         CREATE POLICY "Public profiles access" ON user_profiles
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public recent plays access" ON recent_plays
             FOR ALL USING (true);
     EXCEPTION WHEN duplicate_object THEN
         NULL; -- Policy already exists, ignore
