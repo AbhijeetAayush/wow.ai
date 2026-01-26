@@ -47,22 +47,38 @@ export interface SearchResponse {
 
 async function apiRequest<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  includeAuth: boolean = false
 ): Promise<T> {
   const url = `${API_URL}${endpoint}`;
   
+  const headers: HeadersInit = {
+    ...options.headers,
+  };
+
+  // Only set Content-Type for requests with body
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (includeAuth) {
+    const token = getAuthToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+  
   const response = await fetch(url, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
+    headers,
   });
 
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || `HTTP error! status: ${response.status}`);
+    const error = new Error(data.error || `HTTP error! status: ${response.status}`);
+    (error as any).status = response.status;
+    throw error;
   }
 
   return data.data || data;
@@ -83,11 +99,15 @@ export const api = {
     });
   },
 
-  async verifyToken(token: string): Promise<{ user_id: string; email: string }> {
+  async verifyToken(token?: string): Promise<{ user_id: string; email: string }> {
+    const tokenToUse = token || getAuthToken();
+    if (!tokenToUse) {
+      throw new Error('No authentication token available');
+    }
     return apiRequest<{ user_id: string; email: string }>('/auth/verify', {
       method: 'GET',
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${tokenToUse}`,
       },
     });
   },
@@ -112,7 +132,112 @@ export const api = {
       method: 'GET',
     });
   },
+
+  async searchArtists(query: string, limit: number = 20): Promise<{ artists: Artist[]; query: string; count: number }> {
+    const encoded = encodeURIComponent(query);
+    return apiRequest<{ artists: Artist[]; query: string; count: number }>(`/api/search/artists?q=${encoded}&limit=${limit}`, {
+      method: 'GET',
+    });
+  },
+
+  async getArtistsByLanguage(languageCodes: string[], artistNamesByLang: Record<string, string[]>): Promise<{ artists: Artist[]; language_codes: string[]; count: number }> {
+    const languageCodesParam = languageCodes.join(',');
+    // Format: "en:Ed Sheeran,Taylor Swift|hi:Arijit Singh,Jubin Nautiyal"
+    const artistNamesParam = Object.entries(artistNamesByLang)
+      .map(([lang, names]) => `${lang}:${names.join(',')}`)
+      .join('|');
+    return apiRequest<{ artists: Artist[]; language_codes: string[]; count: number }>(`/api/search/artists/by-language?language_codes=${encodeURIComponent(languageCodesParam)}&artist_names=${encodeURIComponent(artistNamesParam)}`, {
+      method: 'GET',
+    });
+  },
+
+  async getPersonalizedTracks(languages: string[], artists: string[] = [], limit: number = 20): Promise<SearchResponse> {
+    const languagesParam = languages.join(',');
+    const artistsParam = artists.join(',');
+    return apiRequest<SearchResponse>(`/api/search/personalized?languages=${encodeURIComponent(languagesParam)}&artists=${encodeURIComponent(artistsParam)}&limit=${limit}`, {
+      method: 'GET',
+    });
+  },
+
+  async savePreferences(preferences: { languages?: string[]; artists?: string[]; onboarding_complete?: boolean }): Promise<any> {
+    const token = getAuthToken();
+    if (!token) {
+      throw new Error('No authentication token available');
+    }
+    
+    console.log("Saving preferences with token:", token.substring(0, 20) + "...");
+    
+    try {
+      const url = `${API_URL}/users/me/preferences`;
+      console.log("Making request to:", url);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(preferences),
+      });
+
+      console.log("Response status:", response.status);
+      const data = await response.json();
+      console.log("Response data:", data);
+
+      if (!response.ok) {
+        const error = new Error(data.error || `HTTP error! status: ${response.status}`);
+        (error as any).status = response.status;
+        console.error("Error saving preferences:", error);
+        throw error;
+      }
+
+      return data.data || data;
+    } catch (error: any) {
+      console.error("Failed to save preferences:", error);
+      throw error;
+    }
+  },
+
+  async getUserProfile(): Promise<{ id: string; email: string; name?: string; profile?: any }> {
+    const token = getAuthToken();
+    if (!token) {
+      throw new Error('No authentication token available');
+    }
+    try {
+      const url = `${API_URL}/users/me`;
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const error = new Error(data.error || `HTTP error! status: ${response.status}`);
+        (error as any).status = response.status;
+        throw error;
+      }
+
+      return data.data || data;
+    } catch (error: any) {
+      // If profile doesn't exist or there's a server error, return a default structure
+      // This allows the dashboard to redirect to onboarding instead of login
+      if (error?.status === 404 || error?.status === 500 || error?.status === 401) {
+        console.log("Profile fetch failed, returning empty profile:", error);
+        return { id: '', email: '', profile: {} };
+      }
+      throw error;
+    }
+  },
 };
+
+export interface Artist {
+  artist_id: string;
+  artist_name: string;
+  picture_url: string;
+  nb_fan: number;
+}
 
 export function setAuthToken(token: string): void {
   if (typeof window !== 'undefined') {
