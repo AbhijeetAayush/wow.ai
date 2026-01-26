@@ -239,6 +239,25 @@ export const api = {
       }
     );
   },
+
+  async getRecentPlays(limit: number = 6, offset: number = 0): Promise<{ tracks: Track[]; count: number }> {
+    return apiRequest<{ tracks: Track[]; count: number }>(
+      `/users/me/recent?limit=${limit}&offset=${offset}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async addRecentPlay(track: Track): Promise<{ track: Track }> {
+    return apiRequest<{ track: Track }>(
+      `/users/me/recent`,
+      {
+        method: 'POST',
+        body: JSON.stringify(track),
+      },
+      true
+    );
+  },
 };
 
 export interface Artist {
