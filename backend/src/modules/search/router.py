@@ -114,34 +114,57 @@ async def get_artists_by_language(
 async def get_personalized_tracks(
     languages: str = Query(..., description="Comma-separated list of languages"),
     artists: str = Query("", description="Comma-separated list of artist names"),
-    limit: int = Query(20, description="Number of results to return", ge=1, le=50)
+    limit: int = Query(50, description="Number of results to return", ge=1, le=100)
 ):
     """
     Gets personalized tracks based on user's language and artist preferences.
-    Returns combined tracks from selected languages and artists.
+    Prioritizes tracks from selected artists, then adds tracks from selected languages.
+    Returns tracks sorted by popularity.
     """
     try:
         language_list = [lang.strip() for lang in languages.split(",") if lang.strip()]
         artist_list = [artist.strip() for artist in artists.split(",") if artist.strip()] if artists else []
         
         all_tracks = []
+        seen_track_keys = set()
         
-        for language in language_list:
-            tracks = search_service.get_tracks_by_language(language, limit // len(language_list) if language_list else limit)
-            all_tracks.extend(tracks)
-        
+        # Priority 1: Get tracks from selected artists (these come first)
         if artist_list:
-            artist_tracks = search_service.get_tracks_by_artists(artist_list, limit // len(artist_list) if artist_list else 5)
-            all_tracks.extend(artist_tracks)
+            # Get more tracks per artist to have good selection
+            tracks_per_artist = max(10, limit // len(artist_list)) if artist_list else 10
+            artist_tracks = search_service.get_tracks_by_artists(artist_list, tracks_per_artist)
+            
+            for track in artist_tracks:
+                track_key = f"{track.get('track_name', '').lower()}_{track.get('artist_name', '').lower()}"
+                if track_key not in seen_track_keys:
+                    all_tracks.append(track)
+                    seen_track_keys.add(track_key)
         
-        unique_tracks = {}
-        for track in all_tracks:
-            key = f"{track.get('track_name', '')}_{track.get('artist_name', '')}"
-            if key not in unique_tracks:
-                unique_tracks[key] = track
+        # Priority 2: Add tracks from selected languages (if we need more tracks)
+        remaining_slots = limit - len(all_tracks)
+        if remaining_slots > 0 and language_list:
+            tracks_per_lang = max(5, remaining_slots // len(language_list)) if language_list else 5
+            for language in language_list:
+                lang_tracks = search_service.get_tracks_by_language(language, tracks_per_lang)
+                for track in lang_tracks:
+                    track_key = f"{track.get('track_name', '').lower()}_{track.get('artist_name', '').lower()}"
+                    if track_key not in seen_track_keys:
+                        all_tracks.append(track)
+                        seen_track_keys.add(track_key)
+                        if len(all_tracks) >= limit:
+                            break
+                if len(all_tracks) >= limit:
+                    break
         
-        final_tracks = list(unique_tracks.values())[:limit]
+        # Sort all tracks by popularity (if available) or other metrics
+        all_tracks.sort(key=lambda x: (
+            x.get("nb_fan", 0) if "nb_fan" in x else 0,
+            x.get("duration_ms", 0)
+        ), reverse=True)
+        
+        # Limit to requested amount
+        final_tracks = all_tracks[:limit]
         
         return success_response(data={"tracks": final_tracks, "count": len(final_tracks)})
     except Exception as e:
-        return error_response("Failed to get personalized tracks", status_code=500)
+        return error_response(f"Failed to get personalized tracks: {str(e)}", status_code=500)

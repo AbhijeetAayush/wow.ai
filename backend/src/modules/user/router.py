@@ -23,10 +23,19 @@ def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depends(secu
     """
     try:
         token = credentials.credentials
+        if not token:
+            raise HTTPException(status_code=401, detail="No token provided")
+        
         payload = auth_service.verify_token(token)
-        return payload["sub"]
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+        # verify_token returns {"user_id": ..., "email": ...}
+        user_id = payload.get("user_id")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token payload")
+        return user_id
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Invalid or expired token: {str(e)}")
 
 
 @router.get("/me")
