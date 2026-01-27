@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Search, Music, Heart, Clock, TrendingUp, Play, LogOut, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Music, Heart, Clock, TrendingUp, Play, ChevronLeft, ChevronRight } from "lucide-react";
 import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -45,6 +45,7 @@ export default function Dashboard() {
         setUser({
           email: userData.email,
           user_id: userData.user_id,
+          name: userData.name,
         });
 
         // Check if onboarding is complete
@@ -63,6 +64,11 @@ export default function Dashboard() {
 
           // Store preferences for use in UI
           setPreferences(userPreferences);
+          
+          // Prefer profile name when available
+          if (profile.name) {
+            setUser(prev => prev ? { ...prev, name: profile.name } : prev);
+          }
 
           // Load recent plays
           try {
@@ -144,10 +150,6 @@ export default function Dashboard() {
     loadDashboard();
   }, [router]);
 
-  const handleLogout = () => {
-    removeAuthToken();
-    router.push("/");
-  };
 
   const formatTime = (ms: number) => {
     const minutes = Math.floor(ms / 60000);
@@ -297,21 +299,6 @@ export default function Dashboard() {
                     <Search className="w-5 h-5 text-white" />
                   </motion.button>
                 </Link>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleLogout}
-                  className="px-4 py-2.5 rounded-xl text-white text-sm font-medium transition-all duration-300 flex items-center gap-2"
-                  style={{
-                    background: "rgba(255, 255, 255, 0.08)",
-                    backdropFilter: "blur(20px) saturate(200%)",
-                    WebkitBackdropFilter: "blur(20px) saturate(200%)",
-                    border: "1px solid rgba(255, 255, 255, 0.1)",
-                  }}
-                >
-                  <LogOut className="w-4 h-4" />
-                  Logout
-                </motion.button>
               </div>
             </div>
           </motion.div>
