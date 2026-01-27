@@ -45,17 +45,30 @@ CREATE TABLE IF NOT EXISTS recent_plays (
     played_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Liked tracks table for per-user likes
+CREATE TABLE IF NOT EXISTS liked_tracks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    deezer_id VARCHAR(100) NOT NULL,
+    track_data JSONB NOT NULL,
+    liked_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(user_id, deezer_id)
+);
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_cached_artists_language ON cached_artists(language_code);
 CREATE INDEX IF NOT EXISTS idx_recent_plays_user_id ON recent_plays(user_id);
 CREATE INDEX IF NOT EXISTS idx_recent_plays_played_at ON recent_plays(played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_liked_tracks_user_id ON liked_tracks(user_id);
+CREATE INDEX IF NOT EXISTS idx_liked_tracks_liked_at ON liked_tracks(liked_at DESC);
 
 -- Enable Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE recent_plays ENABLE ROW LEVEL SECURITY;
+ALTER TABLE liked_tracks ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access (adjust based on your needs)
 -- For now, allowing public access since we're using JWT authentication
@@ -78,6 +91,13 @@ BEGIN
 
     BEGIN
         CREATE POLICY "Public recent plays access" ON recent_plays
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public liked tracks access" ON liked_tracks
             FOR ALL USING (true);
     EXCEPTION WHEN duplicate_object THEN
         NULL; -- Policy already exists, ignore

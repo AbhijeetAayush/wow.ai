@@ -18,7 +18,7 @@ interface UserData {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack } = usePlayer();
+  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, toggleLike, isLiked } = usePlayer();
   const [user, setUser] = useState<UserData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
@@ -79,6 +79,7 @@ export default function Dashboard() {
           } finally {
             setLoadingSections(prev => ({ ...prev, recent: false }));
           }
+
 
           // Load personalized content
           const languages = userPreferences.languages || [];
@@ -313,7 +314,7 @@ export default function Dashboard() {
             {[
               { icon: Search, label: "Search", href: "/search", color: "from-blue-500/20 to-purple-500/20" },
               { icon: Music, label: "Library", href: "#", color: "from-purple-500/20 to-pink-500/20" },
-              { icon: Heart, label: "Liked", href: "#", color: "from-pink-500/20 to-red-500/20" },
+              { icon: Heart, label: "Liked", href: "/liked", color: "from-pink-500/20 to-red-500/20" },
               { icon: Clock, label: "Recent", href: "#", color: "from-orange-500/20 to-yellow-500/20" },
             ].map((item, index) => (
               <Link key={item.label} href={item.href}>
@@ -433,6 +434,7 @@ export default function Dashboard() {
                   )}
             </div>
           </motion.div>
+
 
           {/* Top Tracks Section - From Selected Artists */}
           <motion.div
@@ -609,6 +611,8 @@ export default function Dashboard() {
         onNext={nextTrack}
         onPrevious={previousTrack}
         youtubeVideoId={youtubeVideoId}
+        isLiked={isLiked(currentTrack)}
+        onToggleLike={() => currentTrack && toggleLike(currentTrack)}
       />
     </div>
   );

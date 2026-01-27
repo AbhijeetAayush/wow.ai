@@ -258,6 +258,33 @@ export const api = {
       true
     );
   },
+
+  async getLikedTracks(limit: number = 50, offset: number = 0): Promise<{ tracks: Track[]; count: number }> {
+    return apiRequest<{ tracks: Track[]; count: number }>(
+      `/users/me/liked?limit=${limit}&offset=${offset}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async addLikedTrack(track: Track): Promise<{ track: Track }> {
+    return apiRequest<{ track: Track }>(
+      `/users/me/liked`,
+      {
+        method: 'POST',
+        body: JSON.stringify(track),
+      },
+      true
+    );
+  },
+
+  async removeLikedTrack(deezerId: string): Promise<{ removed: boolean }> {
+    return apiRequest<{ removed: boolean }>(
+      `/users/me/liked/${encodeURIComponent(deezerId)}`,
+      { method: 'DELETE' },
+      true
+    );
+  },
 };
 
 export interface Artist {

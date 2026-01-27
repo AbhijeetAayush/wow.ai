@@ -118,3 +118,49 @@ async def add_recent_play(
         return success_response(data={"track": record.get("track_data", {})})
     except Exception as e:
         return error_response(str(e), status_code=500)
+
+
+@router.get("/me/liked")
+async def get_liked_tracks(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Retrieves liked tracks for the current user.
+    """
+    try:
+        tracks = user_service.get_liked_tracks(user_id, limit=limit, offset=offset)
+        return success_response(data={"tracks": tracks, "count": len(tracks)})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.post("/me/liked")
+async def add_liked_track(
+    track: Dict[str, Any],
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Adds a track to the user's liked list.
+    """
+    try:
+        record = user_service.add_liked_track(user_id, track)
+        return success_response(data={"track": record.get("track_data", {})})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.delete("/me/liked/{deezer_id}")
+async def remove_liked_track(
+    deezer_id: str,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Removes a track from the user's liked list.
+    """
+    try:
+        removed = user_service.remove_liked_track(user_id, deezer_id)
+        return success_response(data={"removed": removed})
+    except Exception as e:
+        return error_response(str(e), status_code=500)

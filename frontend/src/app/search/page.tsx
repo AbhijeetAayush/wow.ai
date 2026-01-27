@@ -9,7 +9,7 @@ import MusicPlayer from "@/components/MusicPlayer";
 import { usePlayer } from "@/contexts/PlayerContext";
 
 export default function SearchPage() {
-  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, addToQueue } = usePlayer();
+  const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, addToQueue, toggleLike, isLiked } = usePlayer();
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -192,6 +192,8 @@ export default function SearchPage() {
         onNext={nextTrack}
         onPrevious={previousTrack}
         youtubeVideoId={youtubeVideoId}
+        isLiked={isLiked(currentTrack)}
+        onToggleLike={() => currentTrack && toggleLike(currentTrack)}
       />
     </div>
   );
