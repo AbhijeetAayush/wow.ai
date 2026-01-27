@@ -39,6 +39,14 @@ export interface Track {
   artist_id?: string;
 }
 
+export interface Playlist {
+  id: string;
+  name: string;
+  user_id?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface SearchResponse {
   tracks: Track[];
   query: string;
@@ -281,6 +289,52 @@ export const api = {
   async removeLikedTrack(deezerId: string): Promise<{ removed: boolean }> {
     return apiRequest<{ removed: boolean }>(
       `/users/me/liked/${encodeURIComponent(deezerId)}`,
+      { method: 'DELETE' },
+      true
+    );
+  },
+
+  async getPlaylists(limit: number = 50, offset: number = 0): Promise<{ playlists: Playlist[]; count: number }> {
+    return apiRequest<{ playlists: Playlist[]; count: number }>(
+      `/users/me/playlists?limit=${limit}&offset=${offset}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async createPlaylist(name: string): Promise<{ playlist: Playlist }> {
+    return apiRequest<{ playlist: Playlist }>(
+      `/users/me/playlists`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      },
+      true
+    );
+  },
+
+  async getPlaylistTracks(playlistId: string, limit: number = 200, offset: number = 0): Promise<{ tracks: Track[]; count: number }> {
+    return apiRequest<{ tracks: Track[]; count: number }>(
+      `/users/me/playlists/${encodeURIComponent(playlistId)}?limit=${limit}&offset=${offset}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async addTrackToPlaylist(playlistId: string, track: Track): Promise<{ track: Track }> {
+    return apiRequest<{ track: Track }>(
+      `/users/me/playlists/${encodeURIComponent(playlistId)}/tracks`,
+      {
+        method: 'POST',
+        body: JSON.stringify(track),
+      },
+      true
+    );
+  },
+
+  async deletePlaylist(playlistId: string): Promise<{ removed: boolean }> {
+    return apiRequest<{ removed: boolean }>(
+      `/users/me/playlists/${encodeURIComponent(playlistId)}`,
       { method: 'DELETE' },
       true
     );

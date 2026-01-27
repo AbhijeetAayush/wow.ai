@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Heart } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Heart, ListPlus, Check } from "lucide-react";
 import { Track } from "@/lib/api";
 
 interface MusicPlayerProps {
@@ -15,6 +15,8 @@ interface MusicPlayerProps {
   youtubeVideoId: string | null;
   isLiked: boolean;
   onToggleLike: () => void;
+  onAddToPlaylist?: () => void;
+  playlistAdded?: boolean;
 }
 
 export default function MusicPlayer({
@@ -27,6 +29,8 @@ export default function MusicPlayer({
   youtubeVideoId,
   isLiked,
   onToggleLike,
+  onAddToPlaylist,
+  playlistAdded,
 }: MusicPlayerProps) {
   const [volume, setVolume] = useState(100);
   const [isMuted, setIsMuted] = useState(false);
@@ -319,14 +323,29 @@ export default function MusicPlayer({
               </div>
             </div>
 
-            {/* Like Button */}
-            <button
-              onClick={onToggleLike}
-              className="p-2 rounded-full hover:bg-white/10 transition-colors"
-              aria-label={isLiked ? "Unlike" : "Like"}
-            >
-              <Heart className={`w-5 h-5 ${isLiked ? "text-pink-400 fill-pink-400" : "text-white/70"}`} />
-            </button>
+            {/* Like + Playlist Buttons */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onToggleLike}
+                className="p-2 rounded-full hover:bg-white/10 transition-colors"
+                aria-label={isLiked ? "Unlike" : "Like"}
+              >
+                <Heart className={`w-5 h-5 ${isLiked ? "text-pink-400 fill-pink-400" : "text-white/70"}`} />
+              </button>
+              {onAddToPlaylist && (
+                <button
+                  onClick={onAddToPlaylist}
+                  className={`p-2 rounded-full transition-all duration-300 ${playlistAdded ? "bg-emerald-500/15" : "hover:bg-white/10"}`}
+                  aria-label="Add to playlist"
+                >
+                  {playlistAdded ? (
+                    <Check className="w-5 h-5 text-emerald-400" />
+                  ) : (
+                    <ListPlus className="w-5 h-5 text-white/70" />
+                  )}
+                </button>
+              )}
+            </div>
 
             {/* Player Controls */}
             <div className="flex flex-col items-center gap-2 flex-1">
