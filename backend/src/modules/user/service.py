@@ -7,6 +7,8 @@ from typing import Dict, Any, Optional, List
 from modules.user.repository import UserProfileRepository
 from modules.user.recent_repository import RecentPlaysRepository
 from modules.user.liked_repository import LikedTracksRepository
+from modules.user.playlist_repository import PlaylistRepository
+from modules.user.playlist_tracks_repository import PlaylistTracksRepository
 from modules.auth.repository import UserRepository
 from core.cache import get_cache
 from core.exceptions import NotFoundError
@@ -22,6 +24,8 @@ class UserService:
         self.profile_repo = UserProfileRepository()
         self.recent_repo = RecentPlaysRepository()
         self.liked_repo = LikedTracksRepository()
+        self.playlist_repo = PlaylistRepository()
+        self.playlist_tracks_repo = PlaylistTracksRepository()
         self.cache = get_cache()
     
     def get_user_profile(self, user_id: str) -> Dict[str, Any]:
@@ -125,3 +129,65 @@ class UserService:
         
         records = self.liked_repo.list_liked(user_id, limit=limit, offset=offset)
         return [record.get("track_data", {}) for record in records]
+
+    def get_playlists(self, user_id: str, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        """
+        Returns playlists for the user ordered by most recent first.
+        """
+        user = self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+
+        return self.playlist_repo.list_playlists(user_id, limit=limit, offset=offset)
+
+    def create_playlist(self, user_id: str, name: str) -> Dict[str, Any]:
+        """
+        Creates a new playlist for the user.
+        """
+        user = self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+
+        if not name:
+            raise ValueError("name is required")
+
+        existing = self.playlist_repo.get_by_user_and_name(user_id, name)
+        if existing:
+            return existing
+
+        return self.playlist_repo.create_playlist(user_id, name)
+
+    def get_playlist_tracks(self, user_id: str, playlist_id: str, limit: int = 200, offset: int = 0) -> List[Dict[str, Any]]:
+        """
+        Returns tracks for a playlist ordered by most recent first.
+        """
+        playlist = self.playlist_repo.get_by_id(playlist_id)
+        if not playlist or playlist.get("user_id") != user_id:
+            raise NotFoundError("Playlist not found")
+
+        records = self.playlist_tracks_repo.list_tracks(playlist_id, limit=limit, offset=offset)
+        return [record.get("track_data", {}) for record in records]
+
+    def add_track_to_playlist(self, user_id: str, playlist_id: str, track_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Adds a track to a playlist.
+        """
+        playlist = self.playlist_repo.get_by_id(playlist_id)
+        if not playlist or playlist.get("user_id") != user_id:
+            raise NotFoundError("Playlist not found")
+
+        deezer_id = track_data.get("deezer_id")
+        if not deezer_id:
+            raise ValueError("deezer_id is required")
+
+        return self.playlist_tracks_repo.add_track(user_id, playlist_id, str(deezer_id), track_data)
+
+    def delete_playlist(self, user_id: str, playlist_id: str) -> bool:
+        """
+        Deletes a playlist and its tracks.
+        """
+        playlist = self.playlist_repo.get_by_id(playlist_id)
+        if not playlist or playlist.get("user_id") != user_id:
+            raise NotFoundError("Playlist not found")
+
+        return self.playlist_repo.delete_playlist(playlist_id)

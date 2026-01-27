@@ -164,3 +164,83 @@ async def remove_liked_track(
         return success_response(data={"removed": removed})
     except Exception as e:
         return error_response(str(e), status_code=500)
+
+
+@router.get("/me/playlists")
+async def get_playlists(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Retrieves playlists for the current user.
+    """
+    try:
+        playlists = user_service.get_playlists(user_id, limit=limit, offset=offset)
+        return success_response(data={"playlists": playlists, "count": len(playlists)})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.post("/me/playlists")
+async def create_playlist(
+    body: Dict[str, Any],
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Creates a playlist for the current user.
+    """
+    try:
+        name = (body or {}).get("name", "").strip()
+        playlist = user_service.create_playlist(user_id, name)
+        return success_response(data={"playlist": playlist})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.get("/me/playlists/{playlist_id}")
+async def get_playlist_tracks(
+    playlist_id: str,
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Retrieves tracks for a playlist.
+    """
+    try:
+        tracks = user_service.get_playlist_tracks(user_id, playlist_id, limit=limit, offset=offset)
+        return success_response(data={"tracks": tracks, "count": len(tracks)})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.post("/me/playlists/{playlist_id}/tracks")
+async def add_track_to_playlist(
+    playlist_id: str,
+    track: Dict[str, Any],
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Adds a track to a playlist.
+    """
+    try:
+        record = user_service.add_track_to_playlist(user_id, playlist_id, track)
+        return success_response(data={"track": record.get("track_data", {})})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.delete("/me/playlists/{playlist_id}")
+async def delete_playlist(
+    playlist_id: str,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Deletes a playlist for the current user.
+    """
+    try:
+        removed = user_service.delete_playlist(user_id, playlist_id)
+        return success_response(data={"removed": removed})
+    except Exception as e:
+        return error_response(str(e), status_code=500)

@@ -55,6 +55,27 @@ CREATE TABLE IF NOT EXISTS liked_tracks (
     UNIQUE(user_id, deezer_id)
 );
 
+-- Playlists table for per-user playlists
+CREATE TABLE IF NOT EXISTS playlists (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(user_id, name)
+);
+
+-- Playlist tracks table for tracks in a playlist
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    playlist_id UUID REFERENCES playlists(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    deezer_id VARCHAR(100) NOT NULL,
+    track_data JSONB NOT NULL,
+    added_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(playlist_id, deezer_id)
+);
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
@@ -63,12 +84,19 @@ CREATE INDEX IF NOT EXISTS idx_recent_plays_user_id ON recent_plays(user_id);
 CREATE INDEX IF NOT EXISTS idx_recent_plays_played_at ON recent_plays(played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_liked_tracks_user_id ON liked_tracks(user_id);
 CREATE INDEX IF NOT EXISTS idx_liked_tracks_liked_at ON liked_tracks(liked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playlists_user_id ON playlists(user_id);
+CREATE INDEX IF NOT EXISTS idx_playlists_created_at ON playlists(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist_id ON playlist_tracks(playlist_id);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_user_id ON playlist_tracks(user_id);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_added_at ON playlist_tracks(added_at DESC);
 
 -- Enable Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE recent_plays ENABLE ROW LEVEL SECURITY;
 ALTER TABLE liked_tracks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
+ALTER TABLE playlist_tracks ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access (adjust based on your needs)
 -- For now, allowing public access since we're using JWT authentication
@@ -98,6 +126,20 @@ BEGIN
 
     BEGIN
         CREATE POLICY "Public liked tracks access" ON liked_tracks
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public playlists access" ON playlists
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public playlist tracks access" ON playlist_tracks
             FOR ALL USING (true);
     EXCEPTION WHEN duplicate_object THEN
         NULL; -- Policy already exists, ignore
