@@ -362,7 +362,7 @@ export default function Dashboard() {
           >
             {[
               { icon: Search, label: "Search", href: "/search", color: "from-blue-500/20 to-purple-500/20" },
-              { icon: Music, label: "Library", href: "#", color: "from-purple-500/20 to-pink-500/20" },
+              { icon: Music, label: "Library", href: "/library", color: "from-purple-500/20 to-pink-500/20" },
               { icon: Heart, label: "Liked", href: "/liked", color: "from-pink-500/20 to-red-500/20" },
               { icon: ListMusic, label: "My Playlists", href: "/playlists", color: "from-orange-500/20 to-yellow-500/20" },
             ].map((item, index) => (
