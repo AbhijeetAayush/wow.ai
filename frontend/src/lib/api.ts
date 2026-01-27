@@ -339,6 +339,14 @@ export const api = {
       true
     );
   },
+
+  async getRecommendations(limit: number = 30): Promise<{ tracks: Track[]; count: number }> {
+    return apiRequest<{ tracks: Track[]; count: number }>(
+      `/users/me/recommendations?limit=${limit}`,
+      { method: 'GET' },
+      true
+    );
+  },
 };
 
 export interface Artist {

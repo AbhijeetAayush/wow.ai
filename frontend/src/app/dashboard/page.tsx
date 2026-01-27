@@ -88,57 +88,39 @@ export default function Dashboard() {
           }
 
 
-          // Load personalized content
+          // Load Top Tracks (from onboarding preferences) and Recommended (from history + mood + language)
           const languages = userPreferences.languages || [];
           const artists = userPreferences.artists || [];
 
-          console.log("Loading personalized content for:", { languages, artists });
-
-          if (languages.length > 0 || artists.length > 0) {
-            try {
-              // Get more tracks to have good distribution
-              const personalizedData = await api.getPersonalizedTracks(languages, artists, 60);
-              const tracks = personalizedData.tracks || [];
-              
-              console.log("Loaded personalized tracks:", tracks.length, "from artists:", artists);
-              
-              if (tracks.length > 0) {
-                // Prioritize tracks from selected artists for Top Tracks
-                const artistTracks = tracks.filter(track => 
-                  artists.some(artist => 
-                    track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
-                    artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
-                  )
-                );
-                
-                const otherTracks = tracks.filter(track => 
-                  !artists.some(artist => 
-                    track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
-                    artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
-                  )
-                );
-                
-                // Top Tracks: All tracks from selected artists (or first 20 if many)
-                setTopTracks(artistTracks.slice(0, 20));
-                
-                // Recommended: Mix of artist tracks and language tracks
-                const recommendedMix = [
-                  ...artistTracks.slice(20, 30),
-                  ...otherTracks.slice(0, 10)
-                ];
-                setRecommended(recommendedMix);
-                
-              } else {
-                console.log("No tracks returned from personalized endpoint");
+          const loadTop = async () => {
+            if (languages.length > 0 || artists.length > 0) {
+              try {
+                const personalizedData = await api.getPersonalizedTracks(languages, artists, 60);
+                const tracks = personalizedData.tracks || [];
+                if (tracks.length > 0) {
+                  const artistTracks = tracks.filter(track =>
+                    artists.some(artist =>
+                      track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
+                      artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
+                    )
+                  );
+                  setTopTracks(artistTracks.slice(0, 20));
+                }
+              } catch (err) {
+                console.error("Failed to load personalized tracks:", err);
               }
-            } catch (err) {
-              console.error("Failed to load personalized tracks:", err);
-              // Don't set empty arrays, let them show empty states
             }
-          } else {
-            console.log("No languages or artists selected");
-          }
-
+          };
+          const loadRecommended = async () => {
+            try {
+              const recData = await api.getRecommendations(30);
+              setRecommended(recData.tracks || []);
+            } catch (err) {
+              console.error("Failed to load recommendations:", err);
+              setRecommended([]);
+            }
+          };
+          await Promise.all([loadTop(), loadRecommended()]);
           setLoadingSections(prev => ({ ...prev, top: false, recommended: false }));
           setIsLoading(false);
         } catch (profileErr) {
