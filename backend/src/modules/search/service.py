@@ -77,6 +77,58 @@ class DeezerService:
         except Exception as e:
             raise DatabaseError(f"Deezer search failed: {str(e)}")
 
+    def get_track_by_id(self, deezer_id: str) -> Optional[Dict[str, Any]]:
+        """Fetches track by Deezer id. Returns {bpm, genre_id} for recommendation inference."""
+        if not deezer_id or not str(deezer_id).strip():
+            return None
+        cache_key = f"deezer:track:{deezer_id}"
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return cached
+        try:
+            with httpx.Client() as client:
+                response = client.get(
+                    f"{self.base_url}/track/{deezer_id.strip()}",
+                    timeout=8.0,
+                )
+                response.raise_for_status()
+                data = response.json()
+            genre_id = None
+            alb = data.get("album")
+            if isinstance(alb, dict) and alb.get("genre_id") is not None:
+                genre_id = alb.get("genre_id")
+            result = {
+                "bpm": data.get("bpm") or 0,
+                "genre_id": genre_id,
+            }
+            self.cache.set(cache_key, result, 3600)
+            return result
+        except Exception:
+            return None
+
+    def get_genre_name(self, genre_id: int) -> str:
+        """Fetches genre name by Deezer genre id. Returns '' on failure."""
+        if genre_id is None:
+            return ""
+        cache_key = f"deezer:genre:{genre_id}"
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return str(cached) if cached else ""
+        try:
+            with httpx.Client() as client:
+                response = client.get(
+                    f"{self.base_url}/genre/{genre_id}",
+                    timeout=6.0,
+                )
+                response.raise_for_status()
+                data = response.json()
+            name = (data.get("name") or "").strip().lower()
+            if name:
+                self.cache.set(cache_key, name, 86400)
+            return name
+        except Exception:
+            return ""
+
 
 class LastFmService:
     """
@@ -179,6 +231,80 @@ class LastFmService:
                     self.cache.set(cache_key, results, 3600)
                 
                 return results
+        except Exception:
+            return []
+
+    def get_similar_tracks(self, track_name: str, artist_name: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """
+        Gets similar tracks for a given track from Last.fm.
+        Returns list of {name, artist_name} for resolving via Deezer.
+        """
+        if not self.api_key or not track_name or not artist_name:
+            return []
+        cache_key = f"lastfm:similar:{track_name.lower()}:{artist_name.lower()}:{limit}"
+        cached = self.cache.get(cache_key)
+        if cached:
+            return cached
+        params = {
+            "method": "track.getSimilar",
+            "track": track_name,
+            "artist": artist_name,
+            "api_key": self.api_key,
+            "format": "json",
+            "limit": limit,
+        }
+        try:
+            with httpx.Client() as client:
+                response = client.get(self.base_url, params=params, timeout=10.0)
+                response.raise_for_status()
+                data = response.json()
+            raw = data.get("similartracks", {}).get("track", [])
+            if not isinstance(raw, list):
+                raw = [raw] if raw else []
+            results = []
+            for t in raw[:limit]:
+                name = t.get("name", "")
+                art = t.get("artist", {}) or {}
+                aname = art.get("name", "") if isinstance(art, dict) else ""
+                if name:
+                    results.append({"name": name, "artist_name": aname})
+            if results:
+                self.cache.set(cache_key, results, 3600)
+            return results
+        except Exception:
+            return []
+
+    def get_track_top_tags(self, track_name: str, artist_name: str, limit: int = 10) -> List[str]:
+        """
+        Gets top tags for a track from Last.fm (genre/mood).
+        Returns list of tag strings (lowercase) for inferring language/genre.
+        """
+        if not self.api_key or not track_name or not artist_name:
+            return []
+        cache_key = f"lastfm:toptags:{track_name.lower()}:{artist_name.lower()}:{limit}"
+        cached = self.cache.get(cache_key)
+        if cached:
+            return cached
+        params = {
+            "method": "track.getTopTags",
+            "track": track_name,
+            "artist": artist_name,
+            "api_key": self.api_key,
+            "format": "json",
+            "autocorrect": 1,
+        }
+        try:
+            with httpx.Client() as client:
+                response = client.get(self.base_url, params=params, timeout=10.0)
+                response.raise_for_status()
+                data = response.json()
+            raw = data.get("toptags", {}).get("tag", [])
+            if not isinstance(raw, list):
+                raw = [raw] if raw else []
+            results = [str(t.get("name", "")).lower().strip() for t in raw[:limit] if t.get("name")]
+            if results:
+                self.cache.set(cache_key, results, 3600)
+            return results
         except Exception:
             return []
 
@@ -575,3 +701,45 @@ class SearchService:
         
         genre_query = language_genres.get(language.lower(), language)
         return self.deezer_service.search_tracks(genre_query, limit)
+
+    def get_similar_tracks_resolved(self, track_name: str, artist_name: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """
+        Gets similar tracks for a track via Last.fm, then resolves each to our
+        track format via Deezer search. Returns list of track dicts (track_name,
+        artist_name, deezer_id, album_art_url, duration_ms, bpm, etc.).
+        """
+        similar = self.lastfm_service.get_similar_tracks(track_name, artist_name, limit=limit)
+        if not similar:
+            return []
+        resolved = []
+        seen_keys = set()
+        for s in similar:
+            q = f"{s.get('name', '')} {s.get('artist_name', '')}".strip()
+            if not q:
+                continue
+            try:
+                hits = self.deezer_service.search_tracks(q, 1)
+                if hits:
+                    t = hits[0]
+                    key = (t.get("track_name", "").lower(), t.get("artist_name", "").lower())
+                    if key not in seen_keys:
+                        resolved.append(t)
+                        seen_keys.add(key)
+            except Exception:
+                continue
+        return resolved
+
+    def get_track_top_tags(self, track_name: str, artist_name: str, limit: int = 10) -> List[str]:
+        """Gets top tags (genre/mood) for a track via Last.fm, for inferring language."""
+        return self.lastfm_service.get_track_top_tags(track_name, artist_name, limit=limit)
+
+    def get_track_info(self, deezer_id: str) -> Optional[Dict[str, Any]]:
+        """Returns {bpm, genre_name} for a track from Deezer, for recommendation inference."""
+        raw = self.deezer_service.get_track_by_id(deezer_id)
+        if not raw:
+            return None
+        genre_name = ""
+        gid = raw.get("genre_id")
+        if gid is not None:
+            genre_name = self.deezer_service.get_genre_name(gid) or ""
+        return {"bpm": raw.get("bpm") or 0, "genre_name": genre_name}
