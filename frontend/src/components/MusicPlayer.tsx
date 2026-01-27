@@ -95,6 +95,15 @@ export default function MusicPlayer({
                 const dur = event.target.getDuration();
                 setDuration(dur);
               }
+              if (isPlaying && typeof event.target.playVideo === 'function') {
+                setTimeout(() => {
+                  try {
+                    event.target.playVideo();
+                  } catch (e) {
+                    console.error("Error playing video in onReady:", e);
+                  }
+                }, 200);
+              }
             } catch (e) {
               console.error("Error in onReady:", e);
             }

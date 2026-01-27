@@ -19,6 +19,7 @@ interface UserData {
 export default function Dashboard() {
   const router = useRouter();
   const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, toggleLike, isLiked } = usePlayer();
+  const canToggleLike = typeof toggleLike === "function";
   const [user, setUser] = useState<UserData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
@@ -611,8 +612,8 @@ export default function Dashboard() {
         onNext={nextTrack}
         onPrevious={previousTrack}
         youtubeVideoId={youtubeVideoId}
-        isLiked={isLiked(currentTrack)}
-        onToggleLike={() => currentTrack && toggleLike(currentTrack)}
+        isLiked={typeof isLiked === "function" ? isLiked(currentTrack) : false}
+        onToggleLike={() => currentTrack && canToggleLike && toggleLike(currentTrack)}
       />
     </div>
   );

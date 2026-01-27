@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 export default function LikedPage() {
   const router = useRouter();
   const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, toggleLike, isLiked } = usePlayer();
+  const canToggleLike = typeof toggleLike === "function";
   const [likedTracks, setLikedTracks] = useState<Track[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -155,11 +156,15 @@ export default function LikedPage() {
                         </button>
 
                         <button
-                          onClick={() => toggleLike(track)}
+                          onClick={() => {
+                            if (canToggleLike) {
+                              toggleLike(track);
+                            }
+                          }}
                           className="p-2 rounded-full hover:bg-white/10 transition-colors"
-                          aria-label={isLiked(track) ? "Unlike" : "Like"}
+                          aria-label={typeof isLiked === "function" && isLiked(track) ? "Unlike" : "Like"}
                         >
-                          <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
+                          <Heart className={`w-4 h-4 ${typeof isLiked === "function" && isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
                         </button>
                       </div>
                     </motion.div>
@@ -213,12 +218,14 @@ export default function LikedPage() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          toggleLike(track);
+                          if (canToggleLike) {
+                            toggleLike(track);
+                          }
                         }}
                         className="p-1.5 rounded-full hover:bg-white/10 transition-colors"
-                        aria-label={isLiked(track) ? "Unlike" : "Like"}
+                        aria-label={typeof isLiked === "function" && isLiked(track) ? "Unlike" : "Like"}
                       >
-                        <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
+                        <Heart className={`w-4 h-4 ${typeof isLiked === "function" && isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
                       </button>
                     </div>
                   </motion.div>
@@ -237,8 +244,8 @@ export default function LikedPage() {
         onNext={nextTrack}
         onPrevious={previousTrack}
         youtubeVideoId={youtubeVideoId}
-        isLiked={isLiked(currentTrack)}
-        onToggleLike={() => currentTrack && toggleLike(currentTrack)}
+        isLiked={typeof isLiked === "function" ? isLiked(currentTrack) : false}
+        onToggleLike={() => currentTrack && canToggleLike && toggleLike(currentTrack)}
       />
 
       <style jsx>{`
