@@ -82,7 +82,9 @@ class UserService:
         if not deezer_id:
             raise ValueError("deezer_id is required")
         
-        return self.recent_repo.add_recent_play(user_id, str(deezer_id), track_data)
+        rec = self.recent_repo.add_recent_play(user_id, str(deezer_id), track_data)
+        self.cache.delete(f"user:taste:{user_id}")
+        return rec
     
     def get_recent_plays(self, user_id: str, limit: int = 6, offset: int = 0) -> List[Dict[str, Any]]:
         """
@@ -107,7 +109,9 @@ class UserService:
         if not deezer_id:
             raise ValueError("deezer_id is required")
         
-        return self.liked_repo.add_like(user_id, str(deezer_id), track_data)
+        rec = self.liked_repo.add_like(user_id, str(deezer_id), track_data)
+        self.cache.delete(f"user:taste:{user_id}")
+        return rec
     
     def remove_liked_track(self, user_id: str, deezer_id: str) -> bool:
         """
@@ -117,7 +121,10 @@ class UserService:
         if not user:
             raise NotFoundError("User not found")
         
-        return self.liked_repo.remove_like(user_id, deezer_id)
+        ok = self.liked_repo.remove_like(user_id, deezer_id)
+        if ok:
+            self.cache.delete(f"user:taste:{user_id}")
+        return ok
     
     def get_liked_tracks(self, user_id: str, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """
@@ -180,7 +187,9 @@ class UserService:
         if not deezer_id:
             raise ValueError("deezer_id is required")
 
-        return self.playlist_tracks_repo.add_track(user_id, playlist_id, str(deezer_id), track_data)
+        rec = self.playlist_tracks_repo.add_track(user_id, playlist_id, str(deezer_id), track_data)
+        self.cache.delete(f"user:taste:{user_id}")
+        return rec
 
     def delete_playlist(self, user_id: str, playlist_id: str) -> bool:
         """
