@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Heart } from "lucide-react";
 import { Track } from "@/lib/api";
 
 interface MusicPlayerProps {
@@ -13,6 +13,8 @@ interface MusicPlayerProps {
   onNext: () => void;
   onPrevious: () => void;
   youtubeVideoId: string | null;
+  isLiked: boolean;
+  onToggleLike: () => void;
 }
 
 export default function MusicPlayer({
@@ -23,6 +25,8 @@ export default function MusicPlayer({
   onNext,
   onPrevious,
   youtubeVideoId,
+  isLiked,
+  onToggleLike,
 }: MusicPlayerProps) {
   const [volume, setVolume] = useState(100);
   const [isMuted, setIsMuted] = useState(false);
@@ -126,7 +130,7 @@ export default function MusicPlayer({
             // Error 100: Video not found or private
             if (event.data === 150 || event.data === 101 || event.data === 100) {
               alert("This video cannot be played in embedded players. Please try another song.");
-              setIsPlaying(false);
+              onPause();
             }
           },
         },
@@ -305,6 +309,15 @@ export default function MusicPlayer({
                 </p>
               </div>
             </div>
+
+            {/* Like Button */}
+            <button
+              onClick={onToggleLike}
+              className="p-2 rounded-full hover:bg-white/10 transition-colors"
+              aria-label={isLiked ? "Unlike" : "Like"}
+            >
+              <Heart className={`w-5 h-5 ${isLiked ? "text-pink-400 fill-pink-400" : "text-white/70"}`} />
+            </button>
 
             {/* Player Controls */}
             <div className="flex flex-col items-center gap-2 flex-1">
