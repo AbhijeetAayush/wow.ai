@@ -94,62 +94,137 @@ export default function LikedPage() {
               <p className="text-[#a0a0a0]">No liked tracks yet</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {likedTracks.map((track, index) => (
-                <motion.div
-                  key={track.deezer_id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: index * 0.03 }}
-                  whileHover={{ y: -4 }}
-                  className="group cursor-pointer"
-                  onClick={() => playTrack(track)}
-                >
-                  <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
-                    {track.album_art_url ? (
-                      <img
-                        src={track.album_art_url}
-                        alt={track.track_name}
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-[#1a1a1a]">
-                        <Music className="w-12 h-12 text-[#666666]" />
+            <>
+              {/* Mobile/Tablet list layout */}
+              <div className="md:hidden space-y-3">
+                {likedTracks.map((track, index) => {
+                  const isCurrent = currentTrack?.deezer_id === track.deezer_id;
+                  return (
+                    <motion.div
+                      key={track.deezer_id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, delay: index * 0.02 }}
+                      className="flex items-center gap-3 rounded-2xl px-3 py-2"
+                      style={{
+                        background: "rgba(255, 255, 255, 0.04)",
+                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                        backdropFilter: "blur(14px)",
+                      }}
+                    >
+                      {track.album_art_url ? (
+                        <img
+                          src={track.album_art_url}
+                          alt={track.track_name}
+                          className="w-14 h-14 rounded-xl object-cover"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-xl bg-[#1a1a1a] flex items-center justify-center">
+                          <Music className="w-6 h-6 text-[#666666]" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="marquee-wrap">
+                          <div className="marquee text-white font-semibold text-sm">
+                            {track.track_name}
+                          </div>
+                        </div>
+                        <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
                       </div>
-                    )}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
-                      <motion.button
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            if (isCurrent && isPlaying) {
+                              pauseTrack();
+                            } else {
+                              playTrack(track);
+                            }
+                          }}
+                          className="w-10 h-10 rounded-full bg-white/90 flex items-center justify-center"
+                          aria-label={isCurrent && isPlaying ? "Pause" : "Play"}
+                        >
+                          {isCurrent && isPlaying ? (
+                            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }}>
+                              <Pause className="w-5 h-5 text-black" />
+                            </motion.div>
+                          ) : (
+                            <Play className="w-5 h-5 text-black ml-0.5" fill="black" />
+                          )}
+                        </button>
+
+                        <button
+                          onClick={() => toggleLike(track)}
+                          className="p-2 rounded-full hover:bg-white/10 transition-colors"
+                          aria-label={isLiked(track) ? "Unlike" : "Like"}
+                        >
+                          <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop grid layout */}
+              <div className="hidden md:grid grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+                {likedTracks.map((track, index) => (
+                  <motion.div
+                    key={track.deezer_id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, delay: index * 0.03 }}
+                    whileHover={{ y: -4 }}
+                    className="group cursor-pointer"
+                    onClick={() => playTrack(track)}
+                  >
+                    <div className="relative aspect-square mb-3 rounded-xl overflow-hidden">
+                      {track.album_art_url ? (
+                        <img
+                          src={track.album_art_url}
+                          alt={track.track_name}
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-[#1a1a1a]">
+                          <Music className="w-12 h-12 text-[#666666]" />
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-300 flex items-center justify-center">
+                        <motion.button
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.9 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playTrack(track);
+                          }}
+                          className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Play className="w-6 h-6 text-black ml-1" fill="black" />
+                        </motion.button>
+                      </div>
+                    </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-white font-semibold text-sm truncate mb-1">{track.track_name}</h3>
+                        <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
+                      </div>
+                      <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          playTrack(track);
+                          toggleLike(track);
                         }}
-                        className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="p-1.5 rounded-full hover:bg-white/10 transition-colors"
+                        aria-label={isLiked(track) ? "Unlike" : "Like"}
                       >
-                        <Play className="w-6 h-6 text-black ml-1" fill="black" />
-                      </motion.button>
+                        <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
+                      </button>
                     </div>
-                  </div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-white font-semibold text-sm truncate mb-1">{track.track_name}</h3>
-                      <p className="text-[#a0a0a0] text-xs truncate">{track.artist_name}</p>
-                    </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleLike(track);
-                      }}
-                      className="p-1.5 rounded-full hover:bg-white/10 transition-colors"
-                      aria-label={isLiked(track) ? "Unlike" : "Like"}
-                    >
-                      <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
-                    </button>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
+                  </motion.div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -165,6 +240,23 @@ export default function LikedPage() {
         isLiked={isLiked(currentTrack)}
         onToggleLike={() => currentTrack && toggleLike(currentTrack)}
       />
+
+      <style jsx>{`
+        .marquee-wrap {
+          width: 100%;
+          overflow: hidden;
+        }
+        .marquee {
+          display: inline-block;
+          white-space: nowrap;
+          animation: marquee 8s linear infinite;
+          padding-right: 24px;
+        }
+        @keyframes marquee {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-100%); }
+        }
+      `}</style>
     </div>
   );
 }
