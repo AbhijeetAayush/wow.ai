@@ -1,14 +1,40 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
+import { User } from "lucide-react";
+import { removeAuthToken } from "@/lib/api";
 
 export default function Navbar() {
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const handleClick = () => {
     router.push("/dashboard");
   };
+
+  const handleProfile = () => {
+    setMenuOpen(false);
+    router.push("/profile");
+  };
+
+  const handleLogout = () => {
+    setMenuOpen(false);
+    removeAuthToken();
+    router.push("/");
+  };
+
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   return (
     <motion.nav
@@ -23,7 +49,7 @@ export default function Navbar() {
         borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
       }}
     >
-      <div className="h-full flex items-center px-4 sm:px-6 md:px-8 lg:px-12">
+      <div className="h-full flex items-center justify-between px-4 sm:px-6 md:px-8 lg:px-12">
         <motion.div
           onClick={handleClick}
           className="cursor-pointer"
@@ -154,6 +180,51 @@ export default function Navbar() {
             />
           </div>
         </motion.div>
+
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={() => setMenuOpen((prev) => !prev)}
+            className="w-11 h-11 rounded-full flex items-center justify-center transition-all duration-300"
+            style={{
+              background: "rgba(255, 255, 255, 0.08)",
+              backdropFilter: "blur(20px) saturate(200%)",
+              WebkitBackdropFilter: "blur(20px) saturate(200%)",
+              border: "1px solid rgba(255, 255, 255, 0.12)",
+            }}
+            aria-label="User menu"
+          >
+            <User className="w-5 h-5 text-white" />
+          </button>
+
+          {menuOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.2 }}
+              className="absolute right-0 mt-3 w-44 rounded-2xl overflow-hidden z-50"
+              style={{
+                background: "rgba(15, 15, 15, 0.92)",
+                backdropFilter: "blur(20px) saturate(200%)",
+                WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                border: "1px solid rgba(255, 255, 255, 0.08)",
+                boxShadow: "0 20px 40px rgba(0, 0, 0, 0.5)",
+              }}
+            >
+              <button
+                onClick={handleProfile}
+                className="w-full px-4 py-3 text-left text-sm text-white/90 hover:bg-white/5 transition-colors"
+              >
+                Profile
+              </button>
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-3 text-left text-sm text-white/90 hover:bg-white/5 transition-colors"
+              >
+                Logout
+              </button>
+            </motion.div>
+          )}
+        </div>
       </div>
     </motion.nav>
   );
