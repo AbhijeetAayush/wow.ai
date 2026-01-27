@@ -7,12 +7,14 @@ from typing import Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from modules.user.service import UserService
+from modules.user.recommendation_service import RecommendationService
 from modules.auth.service import AuthService
 from utils.response import success_response, error_response
 
 router = APIRouter(prefix="/users", tags=["users"])
 security_scheme = HTTPBearer()
 user_service = UserService()
+recommendation_service = RecommendationService()
 auth_service = AuthService()
 
 
@@ -242,5 +244,21 @@ async def delete_playlist(
     try:
         removed = user_service.delete_playlist(user_id, playlist_id)
         return success_response(data={"removed": removed})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.get("/me/recommendations")
+async def get_recommendations(
+    limit: int = Query(30, ge=1, le=60),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Returns recommended tracks based on listening history (recent, liked, playlist)
+    and language preferences. Uses mood/BPM from past tracks; does not use artist preference.
+    """
+    try:
+        tracks = recommendation_service.get_recommendations(user_id, limit=limit)
+        return success_response(data={"tracks": tracks, "count": len(tracks)})
     except Exception as e:
         return error_response(str(e), status_code=500)
