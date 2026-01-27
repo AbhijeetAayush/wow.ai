@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://w7qznro3oi.execute-api.us-east-1.amazonaws.com/Prod';
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://w7qznro3oi.execute-api.us-east-1.amazonaws.com/Prod').replace(/\/$/, '').trim();
 
 export interface SignUpRequest {
   email: string;
