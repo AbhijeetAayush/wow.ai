@@ -396,7 +396,7 @@ export default function ProfilePage() {
         >
           <div className="relative overflow-hidden" style={{ borderRadius: "clamp(32px, 8vw, 47px)" }}>
             <div
-              className="relative w-full"
+              className="relative w-full flex flex-col"
               style={{
                 background: "rgba(12, 12, 12, 0.88)",
                 backdropFilter: "blur(26px) saturate(200%)",
@@ -466,106 +466,112 @@ export default function ProfilePage() {
                 }}
               />
 
-              <div className="relative z-10 pt-16 sm:pt-18 pb-4 px-4 sm:px-5">
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="text-center mb-6"
-                >
-                  <div className="mx-auto w-24 h-24 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mb-4">
-                    <span className="text-white text-2xl font-semibold">{initials}</span>
-                  </div>
-                  <h1 className="text-3xl sm:text-4xl font-extralight tracking-[-0.02em] text-white">
-                    {name || "Your Profile"}
-                  </h1>
-                  <p className="text-[#a0a0a0] text-xs sm:text-sm mt-1">{email || ""}</p>
-                  <div className="mt-4 w-10 sm:w-12 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent mx-auto" />
-                </motion.div>
+              <div className="relative z-10 flex flex-1 flex-col min-h-0">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-16 sm:pt-18 px-4 sm:px-5 pb-4 custom-scrollbar">
+                  <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                    className="text-center mb-6"
+                  >
+                    <div className="mx-auto w-24 h-24 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mb-4">
+                      <span className="text-white text-2xl font-semibold">{initials}</span>
+                    </div>
+                    <h1 className="text-3xl sm:text-4xl font-extralight tracking-[-0.02em] text-white">
+                      {name || "Your Profile"}
+                    </h1>
+                    <p className="text-[#a0a0a0] text-xs sm:text-sm mt-1">{email || ""}</p>
+                    <div className="mt-4 w-10 sm:w-12 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent mx-auto" />
+                  </motion.div>
 
-                {loading ? (
-                  <div className="text-center text-sm text-white/70 py-12">Loading profile...</div>
-                ) : (
-                  <div className="space-y-4">
-                    {error && (
-                      <div className="p-3 rounded-lg text-sm text-red-400 bg-red-500/10 border border-red-500/20">
-                        {error}
-                      </div>
-                    )}
-                    {success && (
-                      <div className="p-3 rounded-lg text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
-                        {success}
-                      </div>
-                    )}
+                  {loading ? (
+                    <div className="text-center text-sm text-white/70 py-12">Loading profile...</div>
+                  ) : (
+                    <div className="space-y-4">
+                      {error && (
+                        <div className="p-3 rounded-lg text-sm text-red-400 bg-red-500/10 border border-red-500/20">
+                          {error}
+                        </div>
+                      )}
+                      {success && (
+                        <div className="p-3 rounded-lg text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
+                          {success}
+                        </div>
+                      )}
 
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] uppercase tracking-[0.2em] text-white/50">Languages</label>
-                        <button
-                          onClick={() => setShowLanguagePicker(true)}
-                          className="text-xs text-white/70 hover:text-white transition-colors"
-                        >
-                          Edit
-                        </button>
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] uppercase tracking-[0.2em] text-white/50">Languages</label>
+                          <button
+                            onClick={() => setShowLanguagePicker(true)}
+                            className="text-xs text-white/70 hover:text-white transition-colors"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                        <div className="mt-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 min-h-[52px]">
+                          {selectedLanguages.length === 0 ? (
+                            <span className="text-white/30 text-sm">Select up to 3 languages</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {selectedLanguages.map((code) => {
+                                const lang = ALL_LANGUAGES.find((l) => l.code === code);
+                                return (
+                                  <span
+                                    key={code}
+                                    className="px-2.5 py-1 rounded-full text-xs text-white/90 bg-white/10 border border-white/10"
+                                  >
+                                    {lang?.name || code}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                        <p className="mt-2 text-[11px] text-white/40">Max 3 languages.</p>
                       </div>
-                      <div className="mt-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 min-h-[52px]">
-                        {selectedLanguages.length === 0 ? (
-                          <span className="text-white/30 text-sm">Select up to 3 languages</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {selectedLanguages.map((code) => {
-                              const lang = ALL_LANGUAGES.find((l) => l.code === code);
-                              return (
+
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] uppercase tracking-[0.2em] text-white/50">Artists</label>
+                          <button
+                            onClick={() => {
+                              setShowArtistPicker(true);
+                              loadArtists();
+                            }}
+                            className="text-xs text-white/70 hover:text-white transition-colors"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                        <div className="mt-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 min-h-[52px]">
+                          {selectedArtistNames.length === 0 ? (
+                            <span className="text-white/30 text-sm">Select artists from your languages</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {selectedArtistNames.map((artist) => (
                                 <span
-                                  key={code}
+                                  key={artist}
                                   className="px-2.5 py-1 rounded-full text-xs text-white/90 bg-white/10 border border-white/10"
                                 >
-                                  {lang?.name || code}
+                                  {artist}
                                 </span>
-                              );
-                            })}
-                          </div>
-                        )}
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <p className="mt-2 text-[11px] text-white/40">Tap Edit to choose artists.</p>
                       </div>
-                      <p className="mt-2 text-[11px] text-white/40">Max 3 languages.</p>
                     </div>
+                  )}
+                </div>
 
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <label className="text-[11px] uppercase tracking-[0.2em] text-white/50">Artists</label>
-                        <button
-                          onClick={() => {
-                            setShowArtistPicker(true);
-                            loadArtists();
-                          }}
-                          className="text-xs text-white/70 hover:text-white transition-colors"
-                        >
-                          Edit
-                        </button>
-                      </div>
-                      <div className="mt-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 min-h-[52px]">
-                        {selectedArtistNames.length === 0 ? (
-                          <span className="text-white/30 text-sm">Select artists from your languages</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {selectedArtistNames.map((artist) => (
-                              <span
-                                key={artist}
-                                className="px-2.5 py-1 rounded-full text-xs text-white/90 bg-white/10 border border-white/10"
-                              >
-                                {artist}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <p className="mt-2 text-[11px] text-white/40">Tap Edit to choose artists.</p>
-                    </div>
-
+                {!loading && (
+                  <div className="flex-shrink-0 px-4 sm:px-5 pt-4 pb-6 sm:pb-8">
                     <button
                       onClick={handleSave}
                       disabled={saving}
-                      className="w-full mt-4 py-3 rounded-xl text-white text-sm font-medium transition-all duration-300"
+                      className="w-full py-3 rounded-xl text-white text-sm font-medium transition-all duration-300"
                       style={{
                         background: "rgba(255, 255, 255, 0.12)",
                         border: "1px solid rgba(255, 255, 255, 0.18)",
