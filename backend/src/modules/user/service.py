@@ -6,6 +6,7 @@ Handles user profile operations and data validation.
 from typing import Dict, Any, Optional, List
 from modules.user.repository import UserProfileRepository
 from modules.user.recent_repository import RecentPlaysRepository
+from modules.user.liked_repository import LikedTracksRepository
 from modules.auth.repository import UserRepository
 from core.cache import get_cache
 from core.exceptions import NotFoundError
@@ -20,6 +21,7 @@ class UserService:
         self.user_repo = UserRepository()
         self.profile_repo = UserProfileRepository()
         self.recent_repo = RecentPlaysRepository()
+        self.liked_repo = LikedTracksRepository()
         self.cache = get_cache()
     
     def get_user_profile(self, user_id: str) -> Dict[str, Any]:
@@ -87,4 +89,39 @@ class UserService:
             raise NotFoundError("User not found")
         
         records = self.recent_repo.list_recent(user_id, limit=limit, offset=offset)
+        return [record.get("track_data", {}) for record in records]
+
+    def add_liked_track(self, user_id: str, track_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Adds a track to the user's liked list.
+        """
+        user = self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+        
+        deezer_id = track_data.get("deezer_id")
+        if not deezer_id:
+            raise ValueError("deezer_id is required")
+        
+        return self.liked_repo.add_like(user_id, str(deezer_id), track_data)
+    
+    def remove_liked_track(self, user_id: str, deezer_id: str) -> bool:
+        """
+        Removes a track from the user's liked list.
+        """
+        user = self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+        
+        return self.liked_repo.remove_like(user_id, deezer_id)
+    
+    def get_liked_tracks(self, user_id: str, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        """
+        Returns liked tracks for the user ordered by most recent first.
+        """
+        user = self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+        
+        records = self.liked_repo.list_liked(user_id, limit=limit, offset=offset)
         return [record.get("track_data", {}) for record in records]
