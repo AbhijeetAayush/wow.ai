@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Search, Music, Heart, Clock, TrendingUp, Play, ChevronLeft, ChevronRight } from "lucide-react";
-import { getAuthToken, removeAuthToken, api, Track } from "@/lib/api";
+import { Search, Music, Heart, ListMusic, Clock, TrendingUp, Play, ChevronLeft, ChevronRight } from "lucide-react";
+import { getAuthToken, removeAuthToken, api, Track, Playlist } from "@/lib/api";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import MusicPlayer from "@/components/MusicPlayer";
 import { usePlayer } from "@/contexts/PlayerContext";
+import PlaylistPicker from "@/components/PlaylistPicker";
 
 interface UserData {
   email: string;
@@ -32,6 +33,11 @@ export default function Dashboard() {
     top: true,
     recommended: true,
   });
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistOptions, setPlaylistOptions] = useState<Playlist[]>([]);
+  const [pendingTrack, setPendingTrack] = useState<Track | null>(null);
+  const [addedTrackId, setAddedTrackId] = useState<string | null>(null);
+  const addedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -244,6 +250,64 @@ export default function Dashboard() {
     setRecentPage(0);
   };
 
+  const handleAddToPlaylist = async (track: Track) => {
+    try {
+      const response = await api.getPlaylists(100, 0);
+      const list = response.playlists || [];
+      if (list.length === 1) {
+        await api.addTrackToPlaylist(list[0].id, track);
+        if (addedTimeoutRef.current) {
+          clearTimeout(addedTimeoutRef.current);
+        }
+        setAddedTrackId(track.deezer_id);
+        addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+        return;
+      }
+      setPlaylistOptions(list);
+      setPendingTrack(track);
+      setPlaylistModalOpen(true);
+    } catch (err) {
+      console.error("Failed to load playlists:", err);
+      setPlaylistOptions([]);
+      setPendingTrack(track);
+      setPlaylistModalOpen(true);
+    }
+  };
+
+  const handleSelectPlaylist = async (playlist: Playlist) => {
+    if (!pendingTrack) return;
+    try {
+      await api.addTrackToPlaylist(playlist.id, pendingTrack);
+      if (addedTimeoutRef.current) {
+        clearTimeout(addedTimeoutRef.current);
+      }
+      setAddedTrackId(pendingTrack.deezer_id);
+      addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+      setPlaylistModalOpen(false);
+      setPendingTrack(null);
+    } catch (err) {
+      console.error("Failed to add track to playlist:", err);
+    }
+  };
+
+  const handleCreatePlaylist = async (name: string) => {
+    if (!pendingTrack) return;
+    try {
+      const response = await api.createPlaylist(name);
+      await api.addTrackToPlaylist(response.playlist.id, pendingTrack);
+      if (addedTimeoutRef.current) {
+        clearTimeout(addedTimeoutRef.current);
+      }
+      setAddedTrackId(pendingTrack.deezer_id);
+      addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+      setPlaylistOptions((prev) => [response.playlist, ...prev.filter((p) => p.id !== response.playlist.id)]);
+      setPlaylistModalOpen(false);
+      setPendingTrack(null);
+    } catch (err) {
+      console.error("Failed to create playlist:", err);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
       {/* Navbar */}
@@ -316,7 +380,7 @@ export default function Dashboard() {
               { icon: Search, label: "Search", href: "/search", color: "from-blue-500/20 to-purple-500/20" },
               { icon: Music, label: "Library", href: "#", color: "from-purple-500/20 to-pink-500/20" },
               { icon: Heart, label: "Liked", href: "/liked", color: "from-pink-500/20 to-red-500/20" },
-              { icon: Clock, label: "Recent", href: "#", color: "from-orange-500/20 to-yellow-500/20" },
+              { icon: ListMusic, label: "My Playlists", href: "/playlists", color: "from-orange-500/20 to-yellow-500/20" },
             ].map((item, index) => (
               <Link key={item.label} href={item.href}>
                 <motion.div
@@ -614,6 +678,19 @@ export default function Dashboard() {
         youtubeVideoId={youtubeVideoId}
         isLiked={typeof isLiked === "function" ? isLiked(currentTrack) : false}
         onToggleLike={() => currentTrack && canToggleLike && toggleLike(currentTrack)}
+        onAddToPlaylist={() => currentTrack && handleAddToPlaylist(currentTrack)}
+        playlistAdded={!!currentTrack && addedTrackId === currentTrack.deezer_id}
+      />
+
+      <PlaylistPicker
+        isOpen={playlistModalOpen}
+        playlists={playlistOptions}
+        onClose={() => {
+          setPlaylistModalOpen(false);
+          setPendingTrack(null);
+        }}
+        onSelectPlaylist={handleSelectPlaylist}
+        onCreatePlaylist={handleCreatePlaylist}
       />
     </div>
   );

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
-import { Search, Music, Play } from "lucide-react";
-import { api, Track } from "@/lib/api";
+import { Search, Music, Play, Heart, ListPlus, Check } from "lucide-react";
+import { api, Track, Playlist } from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import MusicPlayer from "@/components/MusicPlayer";
 import { usePlayer } from "@/contexts/PlayerContext";
+import PlaylistPicker from "@/components/PlaylistPicker";
 
 export default function SearchPage() {
   const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, addToQueue, toggleLike, isLiked } = usePlayer();
@@ -14,6 +15,11 @@ export default function SearchPage() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistOptions, setPlaylistOptions] = useState<Playlist[]>([]);
+  const [pendingTrack, setPendingTrack] = useState<Track | null>(null);
+  const [addedTrackId, setAddedTrackId] = useState<string | null>(null);
+  const addedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const performSearch = useCallback(async (searchQuery: string) => {
     if (!searchQuery.trim()) {
@@ -42,6 +48,64 @@ export default function SearchPage() {
 
     return () => clearTimeout(timer);
   }, [query, performSearch]);
+
+  const handleAddToPlaylist = async (track: Track) => {
+    try {
+      const response = await api.getPlaylists(100, 0);
+      const list = response.playlists || [];
+      if (list.length === 1) {
+        await api.addTrackToPlaylist(list[0].id, track);
+        if (addedTimeoutRef.current) {
+          clearTimeout(addedTimeoutRef.current);
+        }
+        setAddedTrackId(track.deezer_id);
+        addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+        return;
+      }
+      setPlaylistOptions(list);
+      setPendingTrack(track);
+      setPlaylistModalOpen(true);
+    } catch (err) {
+      console.error("Failed to load playlists:", err);
+      setPlaylistOptions([]);
+      setPendingTrack(track);
+      setPlaylistModalOpen(true);
+    }
+  };
+
+  const handleSelectPlaylist = async (playlist: Playlist) => {
+    if (!pendingTrack) return;
+    try {
+      await api.addTrackToPlaylist(playlist.id, pendingTrack);
+      if (addedTimeoutRef.current) {
+        clearTimeout(addedTimeoutRef.current);
+      }
+      setAddedTrackId(pendingTrack.deezer_id);
+      addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+      setPlaylistModalOpen(false);
+      setPendingTrack(null);
+    } catch (err) {
+      console.error("Failed to add track to playlist:", err);
+    }
+  };
+
+  const handleCreatePlaylist = async (name: string) => {
+    if (!pendingTrack) return;
+    try {
+      const response = await api.createPlaylist(name);
+      await api.addTrackToPlaylist(response.playlist.id, pendingTrack);
+      if (addedTimeoutRef.current) {
+        clearTimeout(addedTimeoutRef.current);
+      }
+      setAddedTrackId(pendingTrack.deezer_id);
+      addedTimeoutRef.current = setTimeout(() => setAddedTrackId(null), 1500);
+      setPlaylistOptions((prev) => [response.playlist, ...prev.filter((p) => p.id !== response.playlist.id)]);
+      setPlaylistModalOpen(false);
+      setPendingTrack(null);
+    } catch (err) {
+      console.error("Failed to create playlist:", err);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#121212] to-[#0d0d0d]">
@@ -151,6 +215,32 @@ export default function SearchPage() {
                       <p className="text-[#a0a0a0] text-xs sm:text-sm truncate">
                         {track.artist_name}
                       </p>
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleLike(track);
+                          }}
+                          className="p-1.5 rounded-full hover:bg-white/10 transition-colors"
+                          aria-label={isLiked(track) ? "Unlike" : "Like"}
+                        >
+                          <Heart className={`w-4 h-4 ${isLiked(track) ? "text-pink-400 fill-pink-400" : "text-white/60"}`} />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAddToPlaylist(track);
+                          }}
+                          className={`p-1.5 rounded-full transition-all duration-300 ${addedTrackId === track.deezer_id ? "bg-emerald-500/15" : "hover:bg-white/10"}`}
+                          aria-label="Add to playlist"
+                        >
+                          {addedTrackId === track.deezer_id ? (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <ListPlus className="w-4 h-4 text-white/70" />
+                          )}
+                        </button>
+                      </div>
                     </motion.div>
                   ))}
                 </div>
@@ -194,6 +284,19 @@ export default function SearchPage() {
         youtubeVideoId={youtubeVideoId}
         isLiked={isLiked(currentTrack)}
         onToggleLike={() => currentTrack && toggleLike(currentTrack)}
+        onAddToPlaylist={() => currentTrack && handleAddToPlaylist(currentTrack)}
+        playlistAdded={!!currentTrack && addedTrackId === currentTrack.deezer_id}
+      />
+
+      <PlaylistPicker
+        isOpen={playlistModalOpen}
+        playlists={playlistOptions}
+        onClose={() => {
+          setPlaylistModalOpen(false);
+          setPendingTrack(null);
+        }}
+        onSelectPlaylist={handleSelectPlaylist}
+        onCreatePlaylist={handleCreatePlaylist}
       />
     </div>
   );
