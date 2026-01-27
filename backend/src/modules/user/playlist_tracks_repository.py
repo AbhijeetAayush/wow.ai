@@ -36,3 +36,15 @@ class PlaylistTracksRepository(BaseRepository):
             "track_data": track_data,
             "added_at": datetime.now().isoformat(),
         })
+
+    def list_tracks_by_user_id(self, user_id: str, limit: int = 300, offset: int = 0) -> List[Dict[str, Any]]:
+        """Returns all playlist tracks for a user across playlists, ordered by added_at desc."""
+        result = (
+            self.db.table(self.table_name)
+            .select("*")
+            .eq("user_id", user_id)
+            .order("added_at", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+        return result.data or []
