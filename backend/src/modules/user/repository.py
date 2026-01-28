@@ -4,6 +4,7 @@ Extends BaseRepository with profile-specific queries and cache layer.
 """
 
 from typing import Optional, Dict, Any
+from datetime import datetime, timezone
 from core.repository import BaseRepository
 from core.cache import get_cache
 
@@ -79,3 +80,48 @@ class UserProfileRepository(BaseRepository):
         """
         cache_key = self._get_cache_key(user_id)
         self.cache.delete(cache_key)
+
+    def get_preferences(self, user_id: str) -> Dict[str, Any]:
+        """
+        Fetches only the preferences field for a user profile (single column read).
+        Returns empty dict if no profile exists.
+        """
+        try:
+            result = (
+                self.db.table(self.table_name)
+                .select("preferences")
+                .eq("user_id", user_id)
+                .execute()
+            )
+            if result.data and len(result.data) > 0:
+                prefs = result.data[0].get("preferences")
+                return prefs if isinstance(prefs, dict) else {}
+            return {}
+        except Exception:
+            return {}
+
+    def update_preferences(self, user_id: str, preferences: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Updates only the preferences field for a user profile (no full read-modify-write).
+        Creates profile with preferences if none exists. Invalidates profile cache.
+        Returns the updated/created profile row.
+        """
+        payload = {
+            "preferences": preferences,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            result = (
+                self.db.table(self.table_name)
+                .update(payload)
+                .eq("user_id", user_id)
+                .execute()
+            )
+            if result.data and len(result.data) > 0:
+                cache_key = self._get_cache_key(user_id)
+                self.cache.delete(cache_key)
+                return result.data[0]
+            # No row updated: profile may not exist; create one with preferences
+            return self.create_profile(user_id, payload)
+        except Exception:
+            return None

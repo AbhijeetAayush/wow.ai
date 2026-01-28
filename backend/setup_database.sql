@@ -90,6 +90,12 @@ CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist_id ON playlist_tracks(pl
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_user_id ON playlist_tracks(user_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_added_at ON playlist_tracks(added_at DESC);
 
+-- Composite indexes for hot query patterns (user_id + ordering)
+CREATE INDEX IF NOT EXISTS idx_recent_plays_user_played_at ON recent_plays(user_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_liked_tracks_user_liked_at ON liked_tracks(user_id, liked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playlists_user_created_at ON playlists(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist_added_at ON playlist_tracks(playlist_id, added_at DESC);
+
 -- Enable Row Level Security (RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
