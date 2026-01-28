@@ -42,6 +42,8 @@ TASTE_CACHE_KEY = "user:taste:{user_id}"
 TASTE_TTL = 600
 LAST_REC_KEY = "user:rec:last:{user_id}"
 LAST_REC_TTL = 600
+RECOMMENDATIONS_CACHE_KEY = "user:recommendations:{user_id}:{limit}"
+RECOMMENDATIONS_TTL = 120
 BPM_SLOW = (0, 99)
 BPM_MID = (100, 130)
 BPM_FAST = (131, 300)
@@ -349,7 +351,11 @@ class RecommendationService:
             pass
 
     def get_recommendations(self, user_id: str, limit: int = 30) -> List[Dict[str, Any]]:
-        """Fine-tuned recommendations with recency weighting, BPM/mood, rotation, diversity cap."""
+        """Fine-tuned recommendations with recency weighting, BPM/mood, rotation, diversity cap. Cached with short TTL."""
+        rec_cache_key = RECOMMENDATIONS_CACHE_KEY.format(user_id=user_id, limit=limit)
+        cached = self.cache.get(rec_cache_key)
+        if cached is not None:
+            return cached
         profile = self.get_or_build_profile(user_id)
         excluded = self._excluded_deezer_ids(user_id)
         num_batches = WEIGHTS["rotation_exclude_batches"]
@@ -460,4 +466,5 @@ class RecommendationService:
         ids = [str((t.get("deezer_id")) or "") for t in result if t.get("deezer_id")]
         if ids:
             self._save_recommended_batch(user_id, ids)
+        self.cache.set(rec_cache_key, result, RECOMMENDATIONS_TTL)
         return result
