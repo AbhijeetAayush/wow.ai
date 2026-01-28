@@ -6,9 +6,11 @@ Defines HTTP endpoints for user profile operations.
 from typing import Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.concurrency import run_in_threadpool
 from modules.user.service import UserService
 from modules.user.recommendation_service import RecommendationService
 from modules.auth.service import AuthService
+from core.exceptions import AuthenticationError
 from utils.response import success_response, error_response
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -18,24 +20,25 @@ recommendation_service = RecommendationService()
 auth_service = AuthService()
 
 
-def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depends(security_scheme)) -> str:
+async def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depends(security_scheme)) -> str:
     """
     Dependency function to extract user ID from JWT token.
     Validates token and returns user ID for authenticated requests.
+    Uses run_in_threadpool so blocking auth I/O does not block the event loop.
     """
     try:
         token = credentials.credentials
         if not token:
             raise HTTPException(status_code=401, detail="No token provided")
-        
-        payload = auth_service.verify_token(token)
-        # verify_token returns {"user_id": ..., "email": ...}
+        payload = await run_in_threadpool(auth_service.verify_token, token)
         user_id = payload.get("user_id")
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token payload")
-        return user_id
+        return str(user_id)
     except HTTPException:
         raise
+    except AuthenticationError as e:
+        raise HTTPException(status_code=401, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Invalid or expired token: {str(e)}")
 
@@ -47,7 +50,7 @@ async def get_current_user(user_id: str = Depends(get_current_user_id)):
     Requires valid authentication token.
     """
     try:
-        profile = user_service.get_user_profile(user_id)
+        profile = await run_in_threadpool(user_service.get_user_profile, user_id)
         return success_response(data=profile)
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -63,7 +66,9 @@ async def update_user_profile(
     Requires valid authentication token.
     """
     try:
-        updated_profile = user_service.update_profile(user_id, profile_data)
+        updated_profile = await run_in_threadpool(
+            user_service.update_profile, user_id, profile_data
+        )
         return success_response(data=updated_profile)
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -77,13 +82,12 @@ async def save_user_preferences(
     """
     Saves user preferences (languages, artists, etc.).
     Requires valid authentication token.
+    Uses direct preference update (no full profile read-modify-write).
     """
     try:
-        profile = user_service.get_user_profile(user_id)
-        current_prefs = profile.get("profile", {}).get("preferences", {})
-        current_prefs.update(preferences)
-        
-        updated_profile = user_service.update_profile(user_id, {"preferences": current_prefs})
+        updated_profile = await run_in_threadpool(
+            user_service.save_user_preferences, user_id, preferences or {}
+        )
         return success_response(data=updated_profile)
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -100,7 +104,9 @@ async def get_recent_plays(
     Returns most recent tracks first.
     """
     try:
-        tracks = user_service.get_recent_plays(user_id, limit=limit, offset=offset)
+        tracks = await run_in_threadpool(
+            user_service.get_recent_plays, user_id, limit, offset
+        )
         return success_response(data={"tracks": tracks, "count": len(tracks)})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -116,7 +122,7 @@ async def add_recent_play(
     Moves existing track to top if already present.
     """
     try:
-        record = user_service.add_recent_play(user_id, track)
+        record = await run_in_threadpool(user_service.add_recent_play, user_id, track)
         return success_response(data={"track": record.get("track_data", {})})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -132,7 +138,9 @@ async def get_liked_tracks(
     Retrieves liked tracks for the current user.
     """
     try:
-        tracks = user_service.get_liked_tracks(user_id, limit=limit, offset=offset)
+        tracks = await run_in_threadpool(
+            user_service.get_liked_tracks, user_id, limit, offset
+        )
         return success_response(data={"tracks": tracks, "count": len(tracks)})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -147,7 +155,7 @@ async def add_liked_track(
     Adds a track to the user's liked list.
     """
     try:
-        record = user_service.add_liked_track(user_id, track)
+        record = await run_in_threadpool(user_service.add_liked_track, user_id, track)
         return success_response(data={"track": record.get("track_data", {})})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -162,7 +170,9 @@ async def remove_liked_track(
     Removes a track from the user's liked list.
     """
     try:
-        removed = user_service.remove_liked_track(user_id, deezer_id)
+        removed = await run_in_threadpool(
+            user_service.remove_liked_track, user_id, deezer_id
+        )
         return success_response(data={"removed": removed})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -178,7 +188,9 @@ async def get_playlists(
     Retrieves playlists for the current user.
     """
     try:
-        playlists = user_service.get_playlists(user_id, limit=limit, offset=offset)
+        playlists = await run_in_threadpool(
+            user_service.get_playlists, user_id, limit, offset
+        )
         return success_response(data={"playlists": playlists, "count": len(playlists)})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -194,7 +206,9 @@ async def create_playlist(
     """
     try:
         name = (body or {}).get("name", "").strip()
-        playlist = user_service.create_playlist(user_id, name)
+        playlist = await run_in_threadpool(
+            user_service.create_playlist, user_id, name
+        )
         return success_response(data={"playlist": playlist})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -211,7 +225,10 @@ async def get_playlist_tracks(
     Retrieves tracks for a playlist.
     """
     try:
-        tracks = user_service.get_playlist_tracks(user_id, playlist_id, limit=limit, offset=offset)
+        tracks = await run_in_threadpool(
+            user_service.get_playlist_tracks,
+            user_id, playlist_id, limit, offset
+        )
         return success_response(data={"tracks": tracks, "count": len(tracks)})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -227,7 +244,9 @@ async def add_track_to_playlist(
     Adds a track to a playlist.
     """
     try:
-        record = user_service.add_track_to_playlist(user_id, playlist_id, track)
+        record = await run_in_threadpool(
+            user_service.add_track_to_playlist, user_id, playlist_id, track
+        )
         return success_response(data={"track": record.get("track_data", {})})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -242,7 +261,9 @@ async def delete_playlist(
     Deletes a playlist for the current user.
     """
     try:
-        removed = user_service.delete_playlist(user_id, playlist_id)
+        removed = await run_in_threadpool(
+            user_service.delete_playlist, user_id, playlist_id
+        )
         return success_response(data={"removed": removed})
     except Exception as e:
         return error_response(str(e), status_code=500)
@@ -258,7 +279,9 @@ async def get_recommendations(
     and language preferences. Uses mood/BPM from past tracks; does not use artist preference.
     """
     try:
-        tracks = recommendation_service.get_recommendations(user_id, limit=limit)
+        tracks = await run_in_threadpool(
+            recommendation_service.get_recommendations, user_id, limit
+        )
         return success_response(data={"tracks": tracks, "count": len(tracks)})
     except Exception as e:
         return error_response(str(e), status_code=500)
