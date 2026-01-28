@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import useSWR, { useSWRConfig } from "swr";
 import { motion } from "framer-motion";
 import { Search, Music, Heart, ListMusic, Clock, TrendingUp, Play, ChevronLeft, ChevronRight } from "lucide-react";
 import { getAuthToken, removeAuthToken, api, Track, Playlist } from "@/lib/api";
@@ -17,24 +18,78 @@ interface UserData {
   user_id: string;
 }
 
+const RECENT_LIMIT = 30;
+const RECENT_OFFSET = 0;
+const RECOMMENDATIONS_LIMIT = 12;
+const TOP_LIMIT = 12;
+
 export default function Dashboard() {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
+  const token = getAuthToken();
   const { currentTrack, isPlaying, youtubeVideoId, playTrack, pauseTrack, resumeTrack, nextTrack, previousTrack, toggleLike, isLiked } = usePlayer();
   const canToggleLike = typeof toggleLike === "function";
-  const [user, setUser] = useState<UserData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [recentTracks, setRecentTracks] = useState<Track[]>([]);
+
+  const { data: profile, error: profileError, isLoading: profileLoading } = useSWR(
+    token ? "dashboard-profile" : null,
+    () => api.getUserProfile()
+  );
+
+  const { data: recentData, isLoading: recentLoading } = useSWR(
+    token ? ["dashboard-recent", RECENT_LIMIT, RECENT_OFFSET] : null,
+    () => api.getRecentPlays(RECENT_LIMIT, RECENT_OFFSET)
+  );
+
+  const { data: recData, isLoading: recLoading } = useSWR(
+    token ? ["dashboard-recommendations", RECOMMENDATIONS_LIMIT] : null,
+    () => api.getRecommendations(RECOMMENDATIONS_LIMIT)
+  );
+
+  const preferences = profile?.profile?.preferences ?? null;
+  const hasTopPrefs =
+    preferences &&
+    ((preferences.languages?.length ?? 0) > 0 || (preferences.artists?.length ?? 0) > 0);
+  const topKey =
+    token && hasTopPrefs
+      ? [
+          "dashboard-top",
+          JSON.stringify(preferences!.languages ?? []),
+          JSON.stringify(preferences!.artists ?? []),
+        ]
+      : null;
+
+  const { data: topData, isLoading: topLoading } = useSWR(
+    topKey,
+    async ([, langs, artists]: [string, string, string]) =>
+      api.getPersonalizedTracks(JSON.parse(langs), JSON.parse(artists), 60)
+  );
+
+  const user: UserData | null = profile
+    ? { user_id: profile.id, email: profile.email ?? "", name: profile.name }
+    : null;
+  const onboardingComplete = preferences?.onboarding_complete === true;
+
+  const recentTracks: Track[] = recentData?.tracks ?? [];
+  const recommended: Track[] = useMemo(
+    () => (recData?.tracks ?? []).slice(0, RECOMMENDATIONS_LIMIT),
+    [recData?.tracks]
+  );
+  const artistsList = preferences?.artists ?? [];
+  const topTracks: Track[] = useMemo(() => {
+    if (!topData?.tracks?.length || !artistsList.length) return [];
+    const artistTracks = topData.tracks.filter((track: Track) =>
+      artistsList.some(
+        (artist: string) =>
+          track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
+          artist.toLowerCase().includes(track.artist_name?.toLowerCase() ?? "")
+      )
+    );
+    return artistTracks.slice(0, TOP_LIMIT);
+  }, [topData?.tracks, artistsList]);
+
   const [recentPage, setRecentPage] = useState(0);
-  const [topTracks, setTopTracks] = useState<Track[]>([]);
-  const [recommended, setRecommended] = useState<Track[]>([]);
   const [topSlide, setTopSlide] = useState(0);
   const [recSlide, setRecSlide] = useState(0);
-  const [preferences, setPreferences] = useState<{ languages?: string[]; artists?: string[] } | null>(null);
-  const [loadingSections, setLoadingSections] = useState({
-    recent: true,
-    top: true,
-    recommended: true,
-  });
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [playlistOptions, setPlaylistOptions] = useState<Playlist[]>([]);
   const [pendingTrack, setPendingTrack] = useState<Track | null>(null);
@@ -42,105 +97,28 @@ export default function Dashboard() {
   const addedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const loadDashboard = async () => {
-      const token = getAuthToken();
-      if (!token) {
-        router.push("/");
-        return;
-      }
+    if (!token) {
+      router.push("/");
+      return;
+    }
+    if (profileError && (profileError as { status?: number }).status === 401) {
+      removeAuthToken();
+      router.push("/");
+      return;
+    }
+    if (profile && !onboardingComplete) {
+      router.push("/onboarding");
+    }
+  }, [token, profile, profileError, onboardingComplete, router]);
 
-      try {
-        const userData = await api.verifyToken(token);
-        setUser({
-          email: userData.email,
-          user_id: userData.user_id,
-          name: userData.name,
-        });
+  const isLoading =
+    !token || profileLoading || (profile !== undefined && !onboardingComplete);
 
-        // Check if onboarding is complete
-        try {
-          const profile = await api.getUserProfile();
-          const userPreferences = profile.profile?.preferences || {};
-          const onboardingComplete = userPreferences.onboarding_complete;
-
-          console.log("Profile loaded:", { profile, preferences: userPreferences, onboardingComplete });
-
-          if (!onboardingComplete) {
-            console.log("Onboarding not complete, redirecting to /onboarding");
-            router.push("/onboarding");
-            return;
-          }
-
-          // Store preferences for use in UI
-          setPreferences(userPreferences);
-          
-          // Prefer profile name when available
-          if (profile.name) {
-            setUser(prev => prev ? { ...prev, name: profile.name } : prev);
-          }
-
-          // Load recent plays
-          try {
-            const recentData = await api.getRecentPlays(30, 0);
-            setRecentTracks(recentData.tracks || []);
-          } catch (err) {
-            console.error("Failed to load recent plays:", err);
-          } finally {
-            setLoadingSections(prev => ({ ...prev, recent: false }));
-          }
-
-
-          // Load Top Tracks (from onboarding preferences) and Recommended (from history + mood + language)
-          const languages = userPreferences.languages || [];
-          const artists = userPreferences.artists || [];
-
-          const loadTop = async () => {
-            if (languages.length > 0 || artists.length > 0) {
-              try {
-                const personalizedData = await api.getPersonalizedTracks(languages, artists, 60);
-                const tracks = personalizedData.tracks || [];
-                if (tracks.length > 0) {
-                  const artistTracks = tracks.filter(track =>
-                    artists.some(artist =>
-                      track.artist_name?.toLowerCase().includes(artist.toLowerCase()) ||
-                      artist.toLowerCase().includes(track.artist_name?.toLowerCase() || "")
-                    )
-                  );
-                  setTopTracks(artistTracks.slice(0, 12));
-                }
-              } catch (err) {
-                console.error("Failed to load personalized tracks:", err);
-              }
-            }
-          };
-          const loadRecommended = async () => {
-            try {
-              const recData = await api.getRecommendations(12);
-              setRecommended((recData.tracks || []).slice(0, 12));
-            } catch (err) {
-              console.error("Failed to load recommendations:", err);
-              setRecommended([]);
-            }
-          };
-          await Promise.all([loadTop(), loadRecommended()]);
-          setLoadingSections(prev => ({ ...prev, top: false, recommended: false }));
-          setIsLoading(false);
-        } catch (profileErr) {
-          // If profile doesn't exist or there's an error, redirect to onboarding
-          console.log("Profile not found or error loading profile, redirecting to onboarding:", profileErr);
-          router.push("/onboarding");
-          return;
-        }
-      } catch (err) {
-        // Only redirect to login if token verification fails
-        console.error("Token verification failed:", err);
-        removeAuthToken();
-        router.push("/");
-      }
-    };
-
-    loadDashboard();
-  }, [router]);
+  const loadingSections = {
+    recent: !recentData && recentLoading,
+    top: hasTopPrefs && !topData && topLoading,
+    recommended: !recData && recLoading,
+  };
 
 
   const formatTime = (ms: number) => {
@@ -227,10 +205,12 @@ export default function Dashboard() {
 
   const handlePlayTrack = (track: Track) => {
     playTrack(track);
-    setRecentTracks((prev) => {
-      const filtered = prev.filter((t) => t.deezer_id !== track.deezer_id);
-      return [track, ...filtered];
-    });
+    const newRecent = [track, ...recentTracks.filter((t) => t.deezer_id !== track.deezer_id)];
+    mutate(
+      ["dashboard-recent", RECENT_LIMIT, RECENT_OFFSET],
+      { tracks: newRecent, count: newRecent.length },
+      { revalidate: false }
+    );
     setRecentPage(0);
   };
 
