@@ -76,6 +76,20 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
     UNIQUE(playlist_id, deezer_id)
 );
 
+-- Mashup jobs table for async mashup generation
+CREATE TABLE IF NOT EXISTS mashup_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    track_ids JSONB NOT NULL DEFAULT '[]',
+    config JSONB DEFAULT '{}',
+    status VARCHAR(50) DEFAULT 'queued',
+    progress INTEGER DEFAULT 0,
+    output_url TEXT,
+    error TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 -- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_user_profiles_user_id ON user_profiles(user_id);
@@ -89,6 +103,8 @@ CREATE INDEX IF NOT EXISTS idx_playlists_created_at ON playlists(created_at DESC
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist_id ON playlist_tracks(playlist_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_user_id ON playlist_tracks(user_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_added_at ON playlist_tracks(added_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mashup_jobs_user_id ON mashup_jobs(user_id);
+CREATE INDEX IF NOT EXISTS idx_mashup_jobs_created_at ON mashup_jobs(created_at DESC);
 
 -- Composite indexes for hot query patterns (user_id + ordering)
 CREATE INDEX IF NOT EXISTS idx_recent_plays_user_played_at ON recent_plays(user_id, played_at DESC);
@@ -103,6 +119,7 @@ ALTER TABLE recent_plays ENABLE ROW LEVEL SECURITY;
 ALTER TABLE liked_tracks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlist_tracks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mashup_jobs ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access (adjust based on your needs)
 -- For now, allowing public access since we're using JWT authentication
@@ -146,6 +163,13 @@ BEGIN
 
     BEGIN
         CREATE POLICY "Public playlist tracks access" ON playlist_tracks
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public mashup jobs access" ON mashup_jobs
             FOR ALL USING (true);
     EXCEPTION WHEN duplicate_object THEN
         NULL; -- Policy already exists, ignore

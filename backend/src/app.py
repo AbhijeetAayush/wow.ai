@@ -11,6 +11,7 @@ from core.middleware import exception_handler
 from modules.auth.router import router as auth_router
 from modules.user.router import router as user_router
 from modules.search.router import router as search_router
+from modules.mashup.router import router as mashup_router
 
 app = FastAPI(title="WOW Music API", version="1.0.0")
 config = get_config()
@@ -50,6 +51,7 @@ app.add_exception_handler(Exception, exception_handler)
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(search_router)
+app.include_router(mashup_router)
 
 
 @app.get("/health")
