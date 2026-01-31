@@ -9,6 +9,7 @@ from modules.user.recent_repository import RecentPlaysRepository
 from modules.user.liked_repository import LikedTracksRepository
 from modules.user.playlist_repository import PlaylistRepository
 from modules.user.playlist_tracks_repository import PlaylistTracksRepository
+from modules.mashup.service import MashupService
 from modules.auth.repository import UserRepository
 from core.cache import get_cache
 from core.exceptions import NotFoundError
@@ -27,6 +28,7 @@ class UserService:
         self.playlist_repo = PlaylistRepository()
         self.playlist_tracks_repo = PlaylistTracksRepository()
         self.cache = get_cache()
+        self.mashup_service = MashupService()
 
     def _invalidate_user_caches(self, user_id: str) -> None:
         """Invalidate taste and recommendations caches after writes (recent, liked, playlist)."""
@@ -103,6 +105,10 @@ class UserService:
         
         rec = self.recent_repo.add_recent_play(user_id, str(deezer_id), track_data)
         self._invalidate_user_caches(user_id)
+        try:
+            self.mashup_service.enqueue_metadata_only(user_id, [str(deezer_id)])
+        except Exception:
+            pass
         return rec
     
     def get_recent_plays(self, user_id: str, limit: int = 6, offset: int = 0) -> List[Dict[str, Any]]:
@@ -136,6 +142,10 @@ class UserService:
         
         rec = self.liked_repo.add_like(user_id, str(deezer_id), track_data)
         self._invalidate_user_caches(user_id)
+        try:
+            self.mashup_service.enqueue_metadata_only(user_id, [str(deezer_id)])
+        except Exception:
+            pass
         return rec
     
     def remove_liked_track(self, user_id: str, deezer_id: str) -> bool:
@@ -234,6 +244,10 @@ class UserService:
         rec = self.playlist_tracks_repo.add_track(user_id, playlist_id, str(deezer_id), track_data)
         self.cache.delete_pattern(f"user:playlist_tracks:{playlist_id}:*")
         self._invalidate_user_caches(user_id)
+        try:
+            self.mashup_service.enqueue_metadata_only(user_id, [str(deezer_id)])
+        except Exception:
+            pass
         return rec
 
     def delete_playlist(self, user_id: str, playlist_id: str) -> bool:
