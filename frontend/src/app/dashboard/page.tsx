@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { motion } from "framer-motion";
-import { Search, Music, Heart, ListMusic, Clock, TrendingUp, Play, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Music, Heart, ListMusic, Clock, TrendingUp, Play, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { getAuthToken, removeAuthToken, api, Track, Playlist } from "@/lib/api";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -345,6 +345,7 @@ export default function Dashboard() {
               { icon: Music, label: "Library", href: "/library", color: "from-purple-500/20 to-pink-500/20" },
               { icon: Heart, label: "Liked", href: "/liked", color: "from-pink-500/20 to-red-500/20" },
               { icon: ListMusic, label: "My Playlists", href: "/playlists", color: "from-orange-500/20 to-yellow-500/20" },
+              { icon: Sparkles, label: "Mashups", href: "/mashups", color: "from-emerald-500/20 to-cyan-500/20" },
             ].map((item, index) => (
               <Link key={item.label} href={item.href}>
                 <motion.div

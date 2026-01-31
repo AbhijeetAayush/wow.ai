@@ -47,6 +47,20 @@ export interface Playlist {
   updated_at?: string;
 }
 
+export interface MashupJob {
+  id: string;
+  user_id: string;
+  track_ids: string[];
+  config?: Record<string, any>;
+  status: string;
+  stage?: string;
+  progress?: number;
+  output_url?: string;
+  error?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface SearchResponse {
   tracks: Track[];
   query: string;
@@ -343,6 +357,41 @@ export const api = {
   async getRecommendations(limit: number = 30): Promise<{ tracks: Track[]; count: number }> {
     return apiRequest<{ tracks: Track[]; count: number }>(
       `/users/me/recommendations?limit=${limit}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async createMashup(trackIds: string[], config: Record<string, any> = {}): Promise<{ job: MashupJob }> {
+    return apiRequest<{ job: MashupJob }>(
+      `/mashups`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ track_ids: trackIds, config }),
+      },
+      true
+    );
+  },
+
+  async listMashups(limit: number = 50, offset: number = 0): Promise<{ jobs: MashupJob[]; count: number }> {
+    return apiRequest<{ jobs: MashupJob[]; count: number }>(
+      `/mashups?limit=${limit}&offset=${offset}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async getMashup(jobId: string): Promise<{ job: MashupJob }> {
+    return apiRequest<{ job: MashupJob }>(
+      `/mashups/${encodeURIComponent(jobId)}`,
+      { method: 'GET' },
+      true
+    );
+  },
+
+  async listMashupTemplates(): Promise<{ templates: any[] }> {
+    return apiRequest<{ templates: any[] }>(
+      `/mashups/templates`,
       { method: 'GET' },
       true
     );

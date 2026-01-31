@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Heart, ListMusic, Clock, Music, Play, Pause, ChevronRight } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import MusicPlayer from "@/components/MusicPlayer";
-import { api, Track, Playlist, getAuthToken } from "@/lib/api";
+import { api, Track, Playlist, MashupJob, getAuthToken } from "@/lib/api";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -20,6 +20,7 @@ export default function LibraryPage() {
   const [likedTracks, setLikedTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
+  const [mashups, setMashups] = useState<MashupJob[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -32,19 +33,22 @@ export default function LibraryPage() {
     const load = async () => {
       setLoading(true);
       try {
-        const [likedRes, playlistsRes, recentRes] = await Promise.all([
+        const [likedRes, playlistsRes, recentRes, mashupRes] = await Promise.all([
           api.getLikedTracks(50, 0),
           api.getPlaylists(50, 0),
           api.getRecentPlays(30, 0),
+          api.listMashups(10, 0),
         ]);
         setLikedTracks(likedRes.tracks || []);
         setPlaylists(playlistsRes.playlists || []);
         setRecentTracks(recentRes.tracks || []);
+        setMashups((mashupRes.jobs || []).filter((j: MashupJob) => j.output_url));
       } catch (err) {
         console.error("Failed to load library:", err);
         setLikedTracks([]);
         setPlaylists([]);
         setRecentTracks([]);
+        setMashups([]);
       } finally {
         setLoading(false);
       }
@@ -184,6 +188,55 @@ export default function LibraryPage() {
                         })}
                       </div>
                     </>
+                  )}
+                </div>
+              </motion.section>
+
+              {/* Mashups */}
+              <motion.section
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: 0.35 }}
+                className="rounded-2xl overflow-hidden"
+                style={{
+                  background: "rgba(255, 255, 255, 0.04)",
+                  backdropFilter: "blur(20px) saturate(200%)",
+                  WebkitBackdropFilter: "blur(20px) saturate(200%)",
+                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                }}
+              >
+                <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-white/5">
+                  <div className="flex items-center gap-3">
+                    <Music className="w-5 h-5 text-white/80" />
+                    <h2 className="text-xl sm:text-2xl font-light text-white">Mashups</h2>
+                  </div>
+                  <Link
+                    href="/mashups"
+                    className="flex items-center gap-1 text-sm text-white/70 hover:text-white transition-colors"
+                  >
+                    Create new
+                    <ChevronRight className="w-4 h-4" />
+                  </Link>
+                </div>
+                <div className="p-4 sm:p-6">
+                  {mashups.length === 0 ? (
+                    <p className="text-[#a0a0a0] text-sm py-4">No mashups yet</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {mashups.map((job) => (
+                        <div key={job.id} className="rounded-xl bg-white/5 border border-white/10 p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="text-white text-sm">Mashup</div>
+                            <div className="text-white/50 text-xs">{job.status}</div>
+                          </div>
+                          {job.output_url && (
+                            <audio controls src={job.output_url} className="w-full">
+                              <track kind="captions" />
+                            </audio>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </motion.section>
