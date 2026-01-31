@@ -83,11 +83,35 @@ CREATE TABLE IF NOT EXISTS mashup_jobs (
     track_ids JSONB NOT NULL DEFAULT '[]',
     config JSONB DEFAULT '{}',
     status VARCHAR(50) DEFAULT 'queued',
+    stage VARCHAR(50),
     progress INTEGER DEFAULT 0,
     output_url TEXT,
     error TEXT,
+    request_hash VARCHAR(128),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Track metadata cache for mashup preprocessing
+CREATE TABLE IF NOT EXISTS track_metadata (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    deezer_id VARCHAR(100) UNIQUE NOT NULL,
+    track_name VARCHAR(255),
+    artist_name VARCHAR(255),
+    metadata JSONB DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Mashup arrangement templates
+CREATE TABLE IF NOT EXISTS mashup_templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    config JSONB DEFAULT '{}',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(name)
 );
 
 -- Create indexes for performance
@@ -105,6 +129,9 @@ CREATE INDEX IF NOT EXISTS idx_playlist_tracks_user_id ON playlist_tracks(user_i
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_added_at ON playlist_tracks(added_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mashup_jobs_user_id ON mashup_jobs(user_id);
 CREATE INDEX IF NOT EXISTS idx_mashup_jobs_created_at ON mashup_jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mashup_jobs_request_hash ON mashup_jobs(request_hash);
+CREATE INDEX IF NOT EXISTS idx_track_metadata_deezer_id ON track_metadata(deezer_id);
+CREATE INDEX IF NOT EXISTS idx_mashup_templates_name ON mashup_templates(name);
 
 -- Composite indexes for hot query patterns (user_id + ordering)
 CREATE INDEX IF NOT EXISTS idx_recent_plays_user_played_at ON recent_plays(user_id, played_at DESC);
@@ -120,6 +147,8 @@ ALTER TABLE liked_tracks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlist_tracks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mashup_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE track_metadata ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mashup_templates ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access (adjust based on your needs)
 -- For now, allowing public access since we're using JWT authentication
@@ -170,6 +199,20 @@ BEGIN
 
     BEGIN
         CREATE POLICY "Public mashup jobs access" ON mashup_jobs
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public track metadata access" ON track_metadata
+            FOR ALL USING (true);
+    EXCEPTION WHEN duplicate_object THEN
+        NULL; -- Policy already exists, ignore
+    END;
+
+    BEGIN
+        CREATE POLICY "Public mashup templates access" ON mashup_templates
             FOR ALL USING (true);
     EXCEPTION WHEN duplicate_object THEN
         NULL; -- Policy already exists, ignore
