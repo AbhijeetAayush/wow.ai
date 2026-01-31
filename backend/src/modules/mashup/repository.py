@@ -23,6 +23,7 @@ class MashupJobRepository(BaseRepository):
             "config": config or {},
             "status": "queued",
             "progress": 0,
+            "request_hash": (config or {}).get("request_hash"),
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }

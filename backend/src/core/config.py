@@ -34,6 +34,11 @@ class Config:
         self.cache_ttl = int(os.getenv('CACHE_TTL', '3600'))
         self.lastfm_api_key = os.getenv('LASTFM_API_KEY', '')
         self.youtube_api_key = os.getenv('YOUTUBE_API_KEY', '')
+        self.mashup_queue_key = os.getenv('MASHUP_QUEUE_KEY', 'mashup:queue')
+        self.mashup_worker_token = os.getenv('MASHUP_WORKER_TOKEN', '')
+        self.mashup_output_bucket = os.getenv('MASHUP_OUTPUT_BUCKET', '')
+        self.mashup_output_region = os.getenv('MASHUP_OUTPUT_REGION', '')
+        self.mashup_output_prefix = os.getenv('MASHUP_OUTPUT_PREFIX', 'mashups/')
     
     def validate(self) -> bool:
         """

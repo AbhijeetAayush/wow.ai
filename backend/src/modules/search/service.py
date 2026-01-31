@@ -78,7 +78,7 @@ class DeezerService:
             raise DatabaseError(f"Deezer search failed: {str(e)}")
 
     def get_track_by_id(self, deezer_id: str) -> Optional[Dict[str, Any]]:
-        """Fetches track by Deezer id. Returns {bpm, genre_id} for recommendation inference."""
+        """Fetches track by Deezer id. Returns core track metadata."""
         if not deezer_id or not str(deezer_id).strip():
             return None
         cache_key = f"deezer:track:{deezer_id}"
@@ -93,12 +93,28 @@ class DeezerService:
                 )
                 response.raise_for_status()
                 data = response.json()
-            genre_id = None
-            alb = data.get("album")
-            if isinstance(alb, dict) and alb.get("genre_id") is not None:
-                genre_id = alb.get("genre_id")
+            album = data.get("album") or {}
+            artist = data.get("artist") or {}
+            genre_id = album.get("genre_id") if isinstance(album, dict) else None
+            album_cover = ""
+            if isinstance(album, dict):
+                album_cover = (
+                    album.get("cover_xl")
+                    or album.get("cover_big")
+                    or album.get("cover_medium")
+                    or album.get("cover")
+                    or ""
+                )
             result = {
+                "track_name": data.get("title", ""),
+                "artist_name": artist.get("name", "Unknown Artist") if isinstance(artist, dict) else "Unknown Artist",
+                "album_art_url": album_cover,
+                "deezer_id": str(data.get("id", "")),
+                "duration_ms": data.get("duration", 0) * 1000,
                 "bpm": data.get("bpm") or 0,
+                "album_name": album.get("title", "") if isinstance(album, dict) else "",
+                "album_id": str(album.get("id", "")) if isinstance(album, dict) else "",
+                "artist_id": str(artist.get("id", "")) if isinstance(artist, dict) else "",
                 "genre_id": genre_id,
             }
             self.cache.set(cache_key, result, 3600)
@@ -501,6 +517,13 @@ class SearchService:
             "top_tracks": top_tracks,
             "music_videos": music_videos
         }
+
+    def get_track_by_id(self, deezer_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetches track metadata from Deezer by id.
+        Used for validating mashup track selections.
+        """
+        return self.deezer_service.get_track_by_id(deezer_id)
     
     def get_playback_url(self, track_name: str, artist_name: str) -> Optional[str]:
         """

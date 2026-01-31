@@ -4,11 +4,12 @@ Defines endpoints for mashup job creation and status.
 """
 
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.concurrency import run_in_threadpool
 from modules.mashup.service import MashupService
 from modules.auth.service import AuthService
+from core.config import get_config
 from core.exceptions import AuthenticationError
 from utils.response import success_response, error_response
 
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/mashups", tags=["mashups"])
 security_scheme = HTTPBearer()
 mashup_service = MashupService()
 auth_service = AuthService()
+config = get_config()
 
 
 async def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depends(security_scheme)) -> str:
@@ -73,6 +75,18 @@ async def list_mashup_jobs(
         return error_response(str(e), status_code=500)
 
 
+@router.get("/templates")
+async def list_mashup_templates():
+    """
+    Lists available mashup templates (defaults when DB is empty).
+    """
+    try:
+        templates = await run_in_threadpool(mashup_service.list_templates)
+        return success_response(data={"templates": templates})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
 @router.get("/{job_id}")
 async def get_mashup_job(
     job_id: str,
@@ -84,5 +98,27 @@ async def get_mashup_job(
     try:
         job = await run_in_threadpool(mashup_service.get_job, user_id, job_id)
         return success_response(data={"job": job})
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+
+
+@router.post("/{job_id}/status")
+async def update_mashup_job_status(
+    job_id: str,
+    body: Dict[str, Any],
+    x_worker_token: Optional[str] = Header(default=None)
+):
+    """
+    Internal worker callback to update mashup job status.
+    Protected by MASHUP_WORKER_TOKEN when configured.
+    """
+    try:
+        if config.mashup_worker_token:
+            if not x_worker_token or x_worker_token != config.mashup_worker_token:
+                raise HTTPException(status_code=403, detail="Invalid worker token")
+        updated = await run_in_threadpool(mashup_service.update_job_status, job_id, body or {})
+        return success_response(data={"job": updated})
+    except HTTPException:
+        raise
     except Exception as e:
         return error_response(str(e), status_code=500)
