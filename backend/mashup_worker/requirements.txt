@@ -1,0 +1,17 @@
+modal
+supabase
+requests
+boto3
+yt-dlp
+cython
+setuptools
+wheel
+numpy
+librosa
+soundfile
+pydub
+pytsmod
+essentia
+pychorus
+matchering
+demucs
